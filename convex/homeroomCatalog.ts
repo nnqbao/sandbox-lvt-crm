@@ -132,6 +132,9 @@ export const SCHOOL_YEAR_USAGE_TABLES = [
   "timetableSlots",
   "lessonLogs",
   "gradeEntries",
+  "boardingClasses",
+  "boardingMembers",
+  "boardingFastingCalendars",
 ] as const;
 
 /**

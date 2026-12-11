@@ -1,0 +1,160 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import test from 'node:test';
+import {
+  boardingRoleFor,
+  canWorkOnClass,
+  cleanDates,
+  mealMenuOn,
+  parseSchoolNote,
+  parseSheetDate,
+  parseSheetTitle,
+  matchClassName,
+} from '../convex/boardingPolicy.ts';
+import {
+  cleanPermissionGroupMenuAccess,
+  effectiveMenuAccessLevel,
+  isLevelAllowedOnMenu,
+  normalizeMenuAccess,
+} from '../convex/menuAccess.ts';
+import { easterDate, fridaysBetween, lentDaysBetween, lunarDaysBetween, solarToLunar } from '../src/lib/fastingCalendar.js';
+
+const read = (file) => readFileSync(new URL(`../${file}`, import.meta.url), 'utf8');
+
+test('Nghiệp vụ / Quản lý bán trú exist only on the Bán trú menu', () => {
+  for (const level of ['boarding_staff', 'boarding_manager']) {
+    assert.equal(isLevelAllowedOnMenu('boarding', level), true);
+    for (const menu of ['work', 'homeroom', 'attendance', 'reports', 'duties']) {
+      assert.equal(isLevelAllowedOnMenu(menu, level), false, `${level} on ${menu}`);
+      assert.equal(effectiveMenuAccessLevel(menu, level), 'hidden');
+    }
+    assert.equal(effectiveMenuAccessLevel('boarding', level), level);
+    assert.throws(() => cleanPermissionGroupMenuAccess([{ menu: 'work', access: level }]), /INVALID_MENU_ACCESS/);
+  }
+  const saved = normalizeMenuAccess([{ menu: 'boarding', access: 'boarding_manager' }]);
+  assert.equal(saved.find((e) => e.menu === 'boarding').access, 'boarding_manager');
+  // Legacy view / view_all keep their old meaning (the Kỳ bán trú list); they never become a role.
+  assert.equal(boardingRoleFor('user', 'view'), null);
+  assert.equal(boardingRoleFor('user', 'view_all'), null);
+});
+
+test('roles: admin/mod and Quản lý see every lớp, Nghiệp vụ only assigned ones', () => {
+  assert.equal(boardingRoleFor('admin', 'hidden'), 'manager');
+  assert.equal(boardingRoleFor('moderator', undefined), 'manager');
+  assert.equal(boardingRoleFor('user', 'boarding_manager'), 'manager');
+  assert.equal(boardingRoleFor('user', 'boarding_staff'), 'staff');
+  assert.equal(boardingRoleFor('user', 'hidden'), null);
+  const assigned = new Set(['c1']);
+  assert.equal(canWorkOnClass('manager', new Set(), 'c9'), true);
+  assert.equal(canWorkOnClass('staff', assigned, 'c1'), true);
+  assert.equal(canWorkOnClass('staff', assigned, 'c2'), false);
+  assert.equal(canWorkOnClass(null, assigned, 'c1'), false);
+});
+
+test('the menu a student eats follows the religion calendar, with manual corrections winning', () => {
+  const calendars = { buddhist: new Set(['2026-12-09', '2026-12-23']), catholic: new Set(['2026-12-11']) };
+  const on = (member, date) => mealMenuOn(member, date, calendars);
+  assert.equal(on({ diet: 'none' }, '2026-12-09'), 'normal');
+  assert.equal(on({ diet: 'all_year' }, '2026-12-10'), 'buddhist', 'chay cả năm eats the Phật giáo menu every day');
+  assert.equal(on({ diet: 'buddhist' }, '2026-12-09'), 'buddhist');
+  assert.equal(on({ diet: 'buddhist' }, '2026-12-11'), 'normal');
+  assert.equal(on({ diet: 'catholic' }, '2026-12-11'), 'catholic', 'Công giáo eats the fish-allowed menu');
+  assert.equal(on({ diet: 'catholic' }, '2026-12-09'), 'normal');
+  assert.equal(on({ diet: 'none', extraChayDates: ['2026-12-10'] }, '2026-12-10'), 'buddhist');
+  assert.equal(on({ diet: 'catholic', extraChayDates: ['2026-12-10'] }, '2026-12-10'), 'catholic');
+  assert.equal(on({ diet: 'buddhist', noChayDates: ['2026-12-09'] }, '2026-12-09'), 'normal');
+  assert.equal(on({ diet: 'all_year', noChayDates: ['2026-12-10'] }, '2026-12-10'), 'normal');
+  assert.throws(() => cleanDates(['2026-13-1']), /BOARDING_DATE_INVALID/);
+  assert.deepEqual(cleanDates(['2026-12-11', '2026-12-09', '2026-12-11']), ['2026-12-09', '2026-12-11']);
+});
+
+test("the school's Ghi chú column becomes a diet + allergy note", () => {
+  const cases = [
+    ['Chay 1, 15', 'buddhist', ''],
+    ['Chay 1,15\nTôm', 'buddhist', 'Tôm'],
+    ['Chay 1, 14, \n15, 30', 'buddhist', ''],
+    ['Chay 1,14\n      15, 30', 'buddhist', ''],
+    ['Chay Đạo', 'buddhist', ''],
+    ['Chay trường', 'all_year', ''],
+    ['Chay\n trường', 'all_year', ''],
+    ['Công giáo', 'catholic', ''],
+    ['CG', 'catholic', ''],
+    ['CG, Tôm', 'catholic', 'Tôm'],
+    ['Chay 1,14,15\nphục sinh', 'buddhist', ''],
+    ['Tôm, \nđậu phộng', 'none', 'Tôm, đậu phộng'],
+    ['Tôm, cua, mực\nĐồ cay', 'none', 'Tôm, cua, mực, Đồ cay'],
+    ['Bs 05/10/2026', 'none', ''],
+    ['bs 30/9/2026', 'none', ''],
+    ['Bs từ đầu năm', 'none', ''],
+    ['', 'none', ''],
+  ];
+  for (const [raw, diet, allergyNote] of cases) {
+    const parsed = parseSchoolNote(raw);
+    assert.equal(parsed.diet, diet, JSON.stringify(raw));
+    assert.equal(parsed.allergyNote, allergyNote, JSON.stringify(raw));
+    assert.equal(parsed.review, false, JSON.stringify(raw));
+  }
+  assert.deepEqual(parseSchoolNote('Chay'), { diet: 'buddhist', allergyNote: '', review: true }, 'a bare "Chay" asks a person');
+});
+
+test("the school's sheet title gives the room and the teacher; dates and class names normalise", () => {
+  assert.deepEqual(parseSheetTitle('DANH SÁCH LỚP BÁN TRÚ NAM     P.HỘI TRƯỜNG     THẦY TUẤN ĐẠT'), { gender: 'nam', room: 'P.HỘI TRƯỜNG', teacher: 'THẦY TUẤN ĐẠT' });
+  assert.deepEqual(parseSheetTitle('DANH SÁCH LỚP BÁN TRÚ NỮ                   LỚP 7/3      CÔ KIM OANH'), { gender: 'nu', room: 'LỚP 7/3', teacher: 'CÔ KIM OANH' });
+  assert.deepEqual(parseSheetTitle('DANH SÁCH LỚP BÁN TRÚ NAM LỚP 9/8 CÔ BÍCH THỦY'), { gender: 'nam', room: 'LỚP 9/8', teacher: 'CÔ BÍCH THỦY' });
+  assert.equal(parseSheetDate('02/12/2015'), '2015-12-02');
+  assert.equal(parseSheetDate('5/7/2014'), '2014-07-05');
+  assert.equal(parseSheetDate(''), '');
+  assert.equal(matchClassName(' Lớp 6 / 2 '), '6/2');
+  assert.equal(matchClassName('Lớp 6-2'), '6/2', 'Lớp học names classes "Lớp 6-2"');
+  assert.equal(matchClassName('9/14'), matchClassName('Lớp 9-14'));
+});
+
+test('lunar calendar and Lent quick-select match known dates', () => {
+  assert.deepEqual(solarToLunar(17, 2, 2026), { day: 1, month: 1, year: 2026, leap: false }, 'Tết Bính Ngọ');
+  assert.deepEqual(solarToLunar(6, 2, 2027), { day: 1, month: 1, year: 2027, leap: false }, 'Tết Đinh Mùi');
+  assert.deepEqual(solarToLunar(25, 9, 2026), { day: 15, month: 8, year: 2026, leap: false }, 'Trung thu 2026');
+  assert.deepEqual(solarToLunar(22, 3, 2023), { day: 1, month: 2, year: 2023, leap: true }, 'tháng 2 nhuận 2023');
+  assert.deepEqual(lunarDaysBetween('2026-12-01', '2026-12-31', [1, 15]), ['2026-12-09', '2026-12-23']);
+  assert.equal(easterDate(2026), '2026-04-05');
+  assert.equal(easterDate(2027), '2027-03-28');
+  assert.deepEqual(lentDaysBetween('2026-09-01', '2027-05-31'), [
+    '2027-02-10', '2027-02-12', '2027-02-19', '2027-02-26', '2027-03-05', '2027-03-12', '2027-03-19', '2027-03-26',
+  ]);
+  assert.deepEqual(fridaysBetween('2026-12-01', '2026-12-14'), ['2026-12-04', '2026-12-11']);
+});
+
+test('every boarding function checks the actor on the server; writes on lớp/students need a manager', () => {
+  const src = read('convex/boardingMeals.ts');
+  const exports = [...src.matchAll(/export const (\w+) = (query|mutation)\(\{([\s\S]*?)\n\}\);/g)];
+  assert.ok(exports.length >= 14);
+  for (const [, name, , body] of exports) {
+    if (name === 'myRole') continue;
+    assert.match(body, /boardingActorOrThrow\(ctx\)/, `${name} authenticates`);
+  }
+  const managerOnly = ['studentPicker', 'createClass', 'updateClass', 'removeClass', 'setClassStaff', 'addMembers', 'removeMember', 'moveMember', 'setFastingCalendar', 'importRoster'];
+  for (const name of managerOnly) {
+    const body = exports.find(([, n]) => n === name)?.[3] || '';
+    assert.match(body, /assertManager\(actor\)/, `${name} is Quản lý only`);
+  }
+  for (const name of ['classDetail', 'updateMember']) {
+    const body = exports.find(([, n]) => n === name)?.[3] || '';
+    assert.match(body, /canWorkOnClass\(actor\.role, actor\.assignedClassIds/, `${name} is scoped to the assigned lớp`);
+  }
+  assert.match(src, /if \(member\) throw new Error\(BOARDING_CLASS_HAS_STUDENTS\)/, 'a lớp with students cannot be deleted');
+  assert.match(src, /if \(existing\) throw new Error\(BOARDING_STUDENT_ALREADY\)/, 'one lớp bán trú per student and year');
+  assert.doesNotMatch(src, /insert\("students"/, 'the import never creates students');
+});
+
+test('allergy notes are the most visible thing on the Bán trú screens and in the Excel', () => {
+  const detail = read('src/boarding/BoardingClassDetail.jsx');
+  const day = read('src/boarding/BoardingDayList.jsx');
+  const css = read('src/boarding/boardingMeals.css');
+  for (const src of [detail, day]) {
+    assert.match(src, /<AllergyBanner items=/);
+    assert.match(src, /className=\{\w\.allergyNote \? 'has-allergy' : ''\}/);
+    assert.match(src, /<AllergyBadge note=/);
+  }
+  assert.match(day, /XLSX\.utils\.book_append_sheet\(book, sheet, 'LUU Y DI UNG'\);[\s\S]*'Tong hop'/, 'allergy sheet comes first');
+  assert.match(css, /\.bt-allergy \{[\s\S]*border: 2px solid var\(--lvt-coral-strong\)[\s\S]*font-weight: 800/);
+  assert.match(read('src/boarding/AllergyAlert.jsx'), /role="alert"/);
+});

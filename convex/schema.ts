@@ -11,6 +11,9 @@ const menuAccessLevel = v.union(
   /** Legacy write level; normalizeMenuAccess maps this to `view`. */
   v.literal("edit"),
   v.literal("supervisor"),
+  /** Bán trú only: Nghiệp vụ bán trú (assigned lớp bán trú) / Quản lý bán trú (all). */
+  v.literal("boarding_staff"),
+  v.literal("boarding_manager"),
 );
 
 export default defineSchema({
@@ -184,6 +187,65 @@ export default defineSchema({
     updatedBy: v.optional(v.string()),
     ...timestamps,
   }).index("by_school_year_semester", ["schoolYear", "semester"]),
+  /**
+   * Lớp bán trú (owner 2026-12-11): its own group of students from several regular classes who eat
+   * and nap at school. Created by Quản lý bán trú (or admin/mod) per school year; `room` is the
+   * phòng ngủ the kitchen counts absences by. Soft-deleted only while it has no students.
+   */
+  boardingClasses: defineTable({
+    schoolYearId: v.string(),
+    name: v.string(),
+    room: v.optional(v.string()),
+    /** "nam" | "nu" | undefined (mixed). */
+    gender: v.optional(v.string()),
+    note: v.optional(v.string()),
+    active: v.boolean(),
+    createdBy: v.string(),
+    updatedBy: v.optional(v.string()),
+    ...timestamps,
+  }).index("by_year_active", ["schoolYearId", "active"]),
+  /** Nghiệp vụ bán trú users a Quản lý assigned to a lớp bán trú (meals + attendance there). */
+  boardingClassStaff: defineTable({
+    classId: v.string(),
+    userId: v.string(),
+    createdBy: v.string(),
+    createdAt: v.number(),
+  })
+    .index("by_class", ["classId"])
+    .index("by_user", ["userId"]),
+  /**
+   * A student in a lớp bán trú for a school year (at most one active row per student and year).
+   * `diet` follows the admin-set chay calendar of that religion; `extraChayDates` /
+   * `noChayDates` are the manual per-student corrections (owner rule 4).
+   */
+  boardingMembers: defineTable({
+    classId: v.string(),
+    schoolYearId: v.string(),
+    studentId: v.string(),
+    /** "none" | "all_year" | "buddhist" | "catholic" */
+    diet: v.string(),
+    allergyNote: v.optional(v.string()),
+    extraChayDates: v.optional(v.array(v.string())),
+    noChayDates: v.optional(v.array(v.string())),
+    active: v.boolean(),
+    leftAt: v.optional(v.number()),
+    leftReason: v.optional(v.string()),
+    createdBy: v.string(),
+    updatedBy: v.optional(v.string()),
+    ...timestamps,
+  })
+    .index("by_class_active", ["classId", "active"])
+    .index("by_student_year", ["studentId", "schoolYearId"])
+    .index("by_year_active", ["schoolYearId", "active"]),
+  /** Chay days of one religion for one school year, set by Quản lý bán trú. */
+  boardingFastingCalendars: defineTable({
+    schoolYearId: v.string(),
+    /** "buddhist" | "catholic" */
+    religion: v.string(),
+    dates: v.array(v.string()),
+    updatedBy: v.string(),
+    updatedAt: v.number(),
+  }).index("by_year_religion", ["schoolYearId", "religion"]),
   /**
    * Legacy roles table kept optional for migration of older deployments.
    * New auth uses users.role (admin|moderator|user) + permissionGroups.
