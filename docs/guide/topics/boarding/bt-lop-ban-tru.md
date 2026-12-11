@@ -7,6 +7,8 @@ keywords: ban tru, lop ban tru, bao com, huy suat, diem danh ban tru, thuc don, 
 ---
 Quản lý học sinh ăn và ngủ trưa bán trú: lớp bán trú, chế độ ăn, **lưu ý dị ứng**, báo cơm, điểm danh cuối buổi và tổng hợp cho bếp.
 
+@video(bt-lop-ban-tru)
+
 | Quyền (dòng **Bán trú** trong nhóm quyền) | Làm được |
 |---|---|
 | **Quản lý bán trú** (và Văn thư, Administrator) | Mọi lớp bán trú: tạo lớp, thêm học sinh, phân công người phụ trách, thực đơn, lịch ngày chay, giờ chốt báo cơm |
