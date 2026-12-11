@@ -273,3 +273,4 @@
 .bt-guide-step h4 { margin: 0; font-size: 16px; }
 .bt-guide-step p { margin: 0; color: var(--lvt-ink-soft); font-size: 14px; }
 .bt-guide-step img { width: 100%; border: 1px solid var(--lvt-line); border-radius: 8px; }
+.bt-title-row { display: flex; align-items: center; gap: 10px; }
