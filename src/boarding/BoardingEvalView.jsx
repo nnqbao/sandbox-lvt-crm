@@ -119,7 +119,7 @@ export default function BoardingEvalView() {
       ) : null}
 
       {data.people.length === 0 ? (
-        <div className="bt-empty">Chưa có bảo mẫu nào. Danh sách lấy theo người được phân công phụ trách các lớp bán trú (tab Lớp bán trú → Phân công).</div>
+        <div className="bt-empty">Chưa có bảo mẫu nào. Danh sách gồm các tài khoản có vai trò Bảo mẫu (Thiết lập người dùng → Vai trò “Bảo mẫu”).</div>
       ) : (
         <div className="bt-table-wrap">
           <table className="bt-table">
