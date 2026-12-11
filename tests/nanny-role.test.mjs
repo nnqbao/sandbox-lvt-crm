@@ -65,3 +65,16 @@ test('user form: Bảo mẫu greys out Tổ chuyên môn / Chức vụ and shows
   assert.match(main, /value=\{isNanny \? '' : form\.positionId\}[^\n]*disabled=\{isNanny\}/);
   assert.match(main, /departmentId: values\.role === 'nanny' \? undefined/);
 });
+
+test('Đánh giá keeps anyone already scored or reviewed; Kỳ bán trú and Công việc stay closed to Bảo mẫu', () => {
+  const evalSource = read('convex/boardingEval.ts');
+  assert.match(evalSource, /\.\.\.events\.map\(\(row\) => row\.userId\), \.\.\.reviews\.map\(\(row\) => row\.userId\)/);
+  assert.match(evalSource, /isNanny: isNannyRole\(user\.role\)/);
+  assert.match(evalSource, /if \(!scored && !reviewed\) throw new Error\(BOARDING_EVAL_INVALID\)/);
+  assert.match(read('src/boarding/BoardingEvalView.jsx'), /data\.canEdit && p\.isNanny \?/);
+  const boarding = read('convex/boarding.ts');
+  assert.match(boarding, /if \(!isStaffDirectoryUser\(user\)\) throw new Error\(NANNY_NOT_ALLOWED\)/);
+  assert.match(boarding, /user\.status === "active" && isStaffDirectoryUser\(user\)/);
+  assert.match(read('src/boarding/BoardingPage.jsx'), /isNanny \? \[\] : \[\['participants'/);
+  assert.match(read('src/navigationRoutes.js'), /if \(menuId === 'work'\) return !isNanny;/);
+});

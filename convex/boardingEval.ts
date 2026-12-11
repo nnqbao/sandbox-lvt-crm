@@ -88,7 +88,8 @@ export const summary = query({
     const classNames = new Map(classes.map((row) => [String(row._id), row.name]));
     const inPeriod = events.filter((event) => !args.month || event.date.startsWith(args.month));
     const nannies = (await ctx.db.query("users").withIndex("by_status", (q) => q.eq("status", "active")).collect()).filter((user) => isNannyRole(user.role));
-    const userIds = new Set<string>([...nannies.map((user) => String(user._id)), ...events.map((row) => row.userId)]);
+    // Anyone already scored or reviewed that year stays listed (history), even if not a Bảo mẫu (any more).
+    const userIds = new Set<string>([...nannies.map((user) => String(user._id)), ...events.map((row) => row.userId), ...reviews.map((row) => row.userId)]);
     const people = [];
     for (const userId of userIds) {
       const id = ctx.db.normalizeId("users", userId);
@@ -102,6 +103,7 @@ export const summary = query({
         userId,
         name: user.name || user.email || "",
         active: user.status === "active",
+        isNanny: isNannyRole(user.role),
         classes: staff.filter((row) => String(row.userId) === userId).map((row) => classNames.get(String(row.classId)) || "").filter(Boolean),
         counts,
         events: mine.length,
@@ -283,12 +285,16 @@ export const setReview = mutation({
     const target = uid ? await ctx.db.get(uid) : null;
     if (!target) throw new Error(BOARDING_EVAL_INVALID);
     if (!isNannyRole(target.role)) {
-      // A former Bảo mẫu (role changed later) keeps a review only when already scored that year.
+      // Someone not (or no longer) a Bảo mẫu keeps a review only when already scored or reviewed that year.
       const scored = await ctx.db
         .query("boardingEvalEvents")
         .withIndex("by_year_user", (q) => q.eq("schoolYearId", String(year._id)).eq("userId", args.userId).eq("active", true))
         .first();
-      if (!scored) throw new Error(BOARDING_EVAL_INVALID);
+      const reviewed = await ctx.db
+        .query("boardingEvalReviews")
+        .withIndex("by_year_user", (q) => q.eq("schoolYearId", String(year._id)).eq("userId", args.userId))
+        .first();
+      if (!scored && !reviewed) throw new Error(BOARDING_EVAL_INVALID);
     }
     const existing = await ctx.db
       .query("boardingEvalReviews")

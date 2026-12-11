@@ -198,8 +198,8 @@ function AppShell({ session }) {
     canUseNotifications ? {} : 'skip',
   );
   const visiblePrimaryMenus = useMemo(
-    () => PRIMARY_MENUS.filter(([id]) => isPrimaryMenuVisible(id, { canManageOperations, menuAccess })),
-    [canManageOperations, menuAccess],
+    () => PRIMARY_MENUS.filter(([id]) => isPrimaryMenuVisible(id, { canManageOperations, menuAccess, isNanny: user.role === 'nanny' })),
+    [canManageOperations, menuAccess, user.role],
   );
   const canUseChat = visiblePrimaryMenus.some(([id]) => id === 'chat');
   const canSeeBoarding = visiblePrimaryMenus.some(([id]) => id === 'boarding');
@@ -634,7 +634,7 @@ function AppShell({ session }) {
         ) : active === 'reports' ? (
           reportSection === 'boarding' && canSeeBoarding ? <BoardingReportsView /> : <WorkReportsView />
         ) : active === 'boarding' ? (
-          <BoardingPage canManage={canManageOperations} />
+          <BoardingPage canManage={canManageOperations} isNanny={user.role === 'nanny'} />
         ) : active === 'homeroom' ? (
           <HomeroomRouter session={session} />
         ) : active === 'attendance' ? (

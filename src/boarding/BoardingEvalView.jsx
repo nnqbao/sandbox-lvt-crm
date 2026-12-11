@@ -137,7 +137,7 @@ export default function BoardingEvalView() {
                   <td data-label="Đánh giá"><span className={`bt-decision bt-decision-${p.decision || 'none'}`}>{DECISION_LABELS[p.decision]}</span></td>
                   <td className="bt-row-actions">
                     <button type="button" onClick={() => setDialog({ kind: 'person', person: p })}>Chi tiết</button>
-                    {data.canEdit ? <button type="button" onClick={() => setDialog({ kind: 'add', person: p })}>+ Vi phạm</button> : null}
+                    {data.canEdit && p.isNanny ? <button type="button" onClick={() => setDialog({ kind: 'add', person: p })}>+ Vi phạm</button> : null}
                   </td>
                 </tr>
               ))}
@@ -191,7 +191,7 @@ function AddEventDialog({ data, person, onClose, onDone }) {
         Bảo mẫu
         <select required value={form.userId} onChange={(e) => setForm({ ...form, userId: e.target.value })}>
           <option value="">Chọn người…</option>
-          {data.people.map((p) => <option key={p.userId} value={p.userId}>{p.name}{p.classes.length ? ` — ${p.classes.join(', ')}` : ''}</option>)}
+          {data.people.filter((p) => p.isNanny).map((p) => <option key={p.userId} value={p.userId}>{p.name}{p.classes.length ? ` — ${p.classes.join(', ')}` : ''}</option>)}
         </select>
       </label>
       <label className="bt-field">
