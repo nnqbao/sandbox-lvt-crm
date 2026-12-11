@@ -24,6 +24,7 @@ export default function BoardingClassDetail({ classId, schoolYearId, classes, on
   const [toast, setToast] = useState('');
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState('all');
+  const [mode, setMode] = useState('meal');
 
   const members = useMemo(() => {
     const list = data?.members || [];
@@ -108,6 +109,22 @@ export default function BoardingClassDetail({ classId, schoolYearId, classes, on
 
       <AllergyBanner items={data.members} context="trong lớp" />
 
+      <div className="bt-segment bt-mode" role="tablist" aria-label="Việc cần làm">
+        {[['meal', 'Phần ăn'], ['report', 'Báo cơm'], ['attendance', 'Điểm danh cuối buổi']].map(([key, label]) => (
+          <button key={key} type="button" role="tab" aria-selected={mode === key} onClick={() => setMode(key)}>
+            {label}
+          </button>
+        ))}
+      </div>
+
+      {mode === 'report' ? (
+        <MealReport data={data} classId={classId} date={date} onToast={(t) => { setToast(t); window.setTimeout(() => setToast(''), 3000); }} />
+      ) : null}
+      {mode === 'attendance' ? (
+        <AttendancePanel data={data} classId={classId} date={date} onToast={(t) => { setToast(t); window.setTimeout(() => setToast(''), 3000); }} />
+      ) : null}
+
+      {mode === 'meal' ? (<>
       <div className="bt-filters">
         <input
           type="search"
@@ -183,6 +200,7 @@ export default function BoardingClassDetail({ classId, schoolYearId, classes, on
           </table>
         </div>
       )}
+      </>) : null}
 
       {dialog?.kind === 'meal' ? (
         <BoardingModal
@@ -428,5 +446,153 @@ function AddStudentsDialog({ classId, className, schoolYearId, onClose, onDone }
         </>
       )}
     </BoardingModal>
+  );
+}
+
+/**
+ * Báo cơm: every student eats unless marked "Nghỉ" (meal cancelled) for that day. Before the cut-off
+ * (default 9:00) Nghiệp vụ and Quản lý can change it; after it, or on a past day, only Quản lý.
+ */
+function MealReport({ data, classId, date, onToast }) {
+  const setCancelled = useMutation(anyApi.boardingMeals.setMealCancelled);
+  const [busyId, setBusyId] = useState('');
+  const [error, setError] = useState('');
+  const cancelled = new Set(data.day.cancelledStudentIds);
+  const open = data.day.mealState === 'open';
+  const eating = data.members.filter((m) => !cancelled.has(m.studentId));
+  const toggle = async (member) => {
+    setBusyId(member.studentId);
+    setError('');
+    try {
+      await setCancelled({ classId, date, studentIds: [member.studentId], cancelled: !cancelled.has(member.studentId) });
+      onToast(cancelled.has(member.studentId) ? `${member.fullName}: ăn lại.` : `${member.fullName}: đã báo nghỉ, không tính suất.`);
+    } catch (err) {
+      setError(messageFor(err));
+    } finally {
+      setBusyId('');
+    }
+  };
+  return (
+    <section className="bt-panel">
+      <p className={open ? 'bt-muted' : 'bt-lock'}>
+        {data.day.mealState === 'open'
+          ? `Báo nghỉ trước ${data.day.cutoff} ngày ${formatVnDate(date)}. Em nào nghỉ thì bấm “Nghỉ” — suất ăn của em đó được trừ ra.`
+          : data.day.mealState === 'past'
+            ? 'Ngày đã qua — chỉ xem. Quản lý bán trú sửa được nếu cần.'
+            : `Đã quá giờ chốt ${data.day.cutoff}. Chỉ Quản lý bán trú sửa được.`}
+      </p>
+      <p className="bt-report-total">
+        Ăn <b>{eating.length}</b> / {data.members.length} · Báo nghỉ <b>{cancelled.size}</b>
+      </p>
+      {error ? <p className="bt-error" role="alert">{error}</p> : null}
+      <ul className="bt-toggle-list">
+        {data.members.map((m) => {
+          const off = cancelled.has(m.studentId);
+          return (
+            <li key={m._id} className={`${off ? 'is-off' : ''}${m.allergyNote ? ' has-allergy' : ''}`}>
+              <div>
+                <strong>{m.fullName}</strong>
+                <small>{m.mainClass} · {MENU_LABELS[m.menuToday]}</small>
+                {m.allergyNote ? <AllergyBadge note={m.allergyNote} /> : null}
+              </div>
+              <button
+                type="button"
+                className={off ? 'bt-pill-off' : 'bt-pill-on'}
+                aria-pressed={off}
+                disabled={!open || busyId === m.studentId}
+                onClick={() => toggle(m)}
+              >
+                {off ? 'Nghỉ' : 'Ăn'}
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  );
+}
+
+/** Điểm danh cuối buổi bán trú (≈ 11:30–12:00): tick the absent students, then Lưu. */
+function AttendancePanel({ data, classId, date, onToast }) {
+  const save = useMutation(anyApi.boardingMeals.saveAttendance);
+  const [absent, setAbsent] = useState(() => new Set(data.day.absentStudentIds));
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const savedKey = data.day.absentStudentIds.slice().sort().join(',');
+  const [syncedKey, setSyncedKey] = useState(savedKey);
+  if (savedKey !== syncedKey) {
+    setSyncedKey(savedKey);
+    setAbsent(new Set(data.day.absentStudentIds));
+  }
+  const dirty = [...absent].sort().join(',') !== savedKey;
+  const cancelled = new Set(data.day.cancelledStudentIds);
+  return (
+    <section className="bt-panel">
+      <p className={data.day.canAttend ? 'bt-muted' : 'bt-lock'}>
+        {data.day.canAttend
+          ? 'Bấm vào em vắng, rồi bấm “Lưu điểm danh”. Giáo viên bán trú và cô bảo mẫu phụ trách lớp đều điểm danh được.'
+          : date > todayVn()
+            ? 'Chưa đến ngày này.'
+            : 'Chỉ điểm danh cho hôm nay. Quản lý bán trú sửa được ngày trước.'}
+      </p>
+      <p className="bt-report-total">
+        Có mặt <b>{data.members.length - absent.size}</b> / {data.members.length} · Vắng <b>{absent.size}</b>
+        {data.day.attendanceAt ? (
+          <small> · Đã lưu lúc {new Date(data.day.attendanceAt).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Ho_Chi_Minh' })}{data.day.attendanceByName ? ` bởi ${data.day.attendanceByName}` : ''}</small>
+        ) : <small> · Chưa điểm danh</small>}
+      </p>
+      {error ? <p className="bt-error" role="alert">{error}</p> : null}
+      <ul className="bt-toggle-list">
+        {data.members.map((m) => {
+          const isAbsent = absent.has(m.studentId);
+          return (
+            <li key={m._id} className={`${isAbsent ? 'is-off' : ''}${m.allergyNote ? ' has-allergy' : ''}`}>
+              <div>
+                <strong>{m.fullName}</strong>
+                <small>{m.mainClass}{cancelled.has(m.studentId) ? ' · đã báo nghỉ cơm' : ''}</small>
+                {m.allergyNote ? <AllergyBadge note={m.allergyNote} /> : null}
+              </div>
+              <button
+                type="button"
+                className={isAbsent ? 'bt-pill-off' : 'bt-pill-on'}
+                aria-pressed={isAbsent}
+                disabled={!data.day.canAttend || busy}
+                onClick={() => {
+                  const next = new Set(absent);
+                  if (next.has(m.studentId)) next.delete(m.studentId);
+                  else next.add(m.studentId);
+                  setAbsent(next);
+                }}
+              >
+                {isAbsent ? 'Vắng' : 'Có mặt'}
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+      {data.day.canAttend ? (
+        <div className="bt-sticky-actions">
+          <button
+            type="button"
+            className="bt-primary"
+            disabled={busy || (!dirty && Boolean(data.day.attendanceAt))}
+            onClick={async () => {
+              setBusy(true);
+              setError('');
+              try {
+                await save({ classId, date, absentStudentIds: [...absent] });
+                onToast(`Đã lưu điểm danh: vắng ${absent.size} em.`);
+              } catch (err) {
+                setError(messageFor(err));
+              } finally {
+                setBusy(false);
+              }
+            }}
+          >
+            {busy ? 'Đang lưu…' : data.day.attendanceAt && !dirty ? 'Đã lưu' : 'Lưu điểm danh'}
+          </button>
+        </div>
+      ) : null}
+    </section>
   );
 }

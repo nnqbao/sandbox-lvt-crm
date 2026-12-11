@@ -207,3 +207,47 @@
   .bt-toolbar-actions > * { flex: 1 1 auto; }
   .bt-import-sheets > li > button { grid-template-columns: 1fr; }
 }
+
+/* Đợt 2: báo cơm, điểm danh, thực đơn */
+.bt-panel { display: grid; gap: 8px; padding: 14px 16px; border: 1px solid var(--lvt-line); border-radius: 12px; background: var(--lvt-surface); }
+.bt-panel h4 { margin: 0; color: var(--lvt-navy); font-size: 15px; }
+.bt-lock { margin: 0; padding: 10px 12px; border-radius: 8px; color: var(--lvt-warning-text); background: var(--lvt-warning-bg); font-size: 14px; font-weight: 600; }
+.bt-mode { justify-self: start; max-width: 100%; overflow-x: auto; }
+.bt-mode button { white-space: nowrap; }
+.bt-report-total { margin: 0; color: var(--lvt-ink-soft); font-size: 15px; }
+.bt-report-total small { color: var(--lvt-muted); font-size: 13px; }
+.bt-toggle-list { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.bt-toggle-list li { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 12px; border: 1px solid var(--lvt-line); border-radius: 10px; background: var(--lvt-surface); }
+.bt-toggle-list li > div { display: grid; gap: 2px; min-width: 0; }
+.bt-toggle-list li small { color: var(--lvt-muted); font-size: 13px; }
+.bt-toggle-list li .bt-allergy { justify-self: start; margin-top: 4px; }
+.bt-toggle-list li.has-allergy { border: 2px solid var(--lvt-coral-strong); background: var(--lvt-danger-bg); }
+.bt-toggle-list li.is-off strong { color: var(--lvt-muted); text-decoration: line-through; }
+.bt-pill-on, .bt-pill-off { flex: none; min-width: 92px; min-height: 40px; border-radius: 999px; font: inherit; font-size: 14px; font-weight: 800; cursor: pointer; }
+.bt-pill-on { border: 1px solid var(--lvt-teal); color: var(--lvt-teal-text); background: var(--lvt-success-bg); }
+.bt-pill-off { border: 1px solid var(--lvt-coral-strong); color: var(--lvt-surface); background: var(--lvt-coral-strong); }
+.bt-pill-on:disabled, .bt-pill-off:disabled { opacity: .55; cursor: not-allowed; }
+.bt-sticky-actions { position: sticky; bottom: 12px; display: flex; justify-content: flex-end; }
+.bt-sticky-actions .bt-primary { min-height: 46px; padding: 0 24px; box-shadow: 0 8px 24px rgba(13, 32, 58, .2); }
+.bt-chip-absent { margin-left: 6px; color: var(--lvt-danger-text); background: var(--lvt-danger-bg); }
+.bt-table tr.is-cancelled strong { color: var(--lvt-muted); text-decoration: line-through; }
+.bt-table tr.has-absent td { background: var(--lvt-warning-bg); }
+.bt-show-all { justify-self: start; }
+.bt-leavers { border-color: var(--lvt-gold); background: var(--lvt-warning-bg); }
+.bt-leavers ul { margin: 0; padding-left: 18px; font-size: 14px; }
+.bt-menu-week { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 12px; margin: 0; padding: 0; list-style: none; }
+.bt-menu-day { display: grid; gap: 10px; padding: 14px; border: 1px solid var(--lvt-line); border-radius: 12px; background: var(--lvt-surface); }
+.bt-menu-day.is-today { border: 2px solid var(--lvt-teal); }
+.bt-menu-day-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.bt-menu-day-head strong { color: var(--lvt-navy); font-size: 16px; }
+.bt-menu-day-head span { color: var(--lvt-muted); font-size: 13px; }
+.bt-menu-day-head button { margin-left: auto; min-height: 32px; font-size: 13px; }
+.bt-menu-kinds { display: grid; gap: 8px; margin: 0; }
+.bt-menu-kinds-row { grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); }
+.bt-menu-kind { padding: 8px 10px; border-left: 4px solid var(--lvt-line); border-radius: 6px; background: var(--lvt-surface-muted); }
+.bt-menu-kind dt { color: var(--lvt-muted); font-size: 12px; font-weight: 700; text-transform: uppercase; }
+.bt-menu-kind dd { margin: 2px 0 0; color: var(--lvt-ink); font-size: 14px; white-space: pre-line; }
+.bt-menu-kind-normal { border-left-color: var(--lvt-blue); }
+.bt-menu-kind-buddhist { border-left-color: var(--lvt-teal); }
+.bt-menu-kind-catholic { border-left-color: var(--lvt-gold); }
+.bt-cutoff input[type="time"] { min-height: 40px; padding: 0 12px; border: 1px solid var(--lvt-line); border-radius: 8px; font: inherit; }

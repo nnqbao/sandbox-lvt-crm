@@ -9,7 +9,8 @@
  */
 import { v } from "convex/values";
 import { mutation, query, type MutationCtx } from "./_generated/server";
-import { currentUserOrThrow, resolveUserMenuAccess, type DbCtx } from "./lib";
+import { internal } from "./_generated/api";
+import { currentUserOrThrow, getStringSystemSetting, resolveUserMenuAccess, type DbCtx } from "./lib";
 import { writeAudit } from "./homeroomContext";
 import { vietnamDateFromUtcMs } from "./homeroomTime";
 import { pickSchoolYearForDate } from "./supervisorAttendancePolicy";
@@ -36,8 +37,36 @@ import {
   matchName,
   foldedName,
   mealMenuOn,
+  addDays,
+  BOARDING_ATTENDANCE_LOCKED,
+  BOARDING_MEAL_LOCKED,
+  DEFAULT_MEAL_CUTOFF,
+  MEAL_CUTOFF_SETTING,
+  canTakeAttendance,
+  cleanCutoff,
+  cleanMenuText,
+  mealEditState,
+  mondayOf,
+  presentOn,
   type BoardingRole,
 } from "./boardingPolicy";
+
+/** Vietnam wall clock now: { today: YYYY-MM-DD, time: HH:mm }. */
+function vietnamNow() {
+  const iso = new Date(Date.now() + 7 * 3600 * 1000).toISOString();
+  return { today: iso.slice(0, 10), time: iso.slice(11, 16) };
+}
+
+async function mealCutoff(ctx: DbCtx) {
+  return await getStringSystemSetting(ctx, MEAL_CUTOFF_SETTING, DEFAULT_MEAL_CUTOFF);
+}
+
+async function classDayRow(ctx: DbCtx, classId: string, date: string) {
+  return await ctx.db
+    .query("boardingClassDays")
+    .withIndex("by_class_date", (q) => q.eq("classId", classId).eq("date", date))
+    .first();
+}
 
 type Actor = {
   user: any;
@@ -218,7 +247,9 @@ export const overview = query({
             )
           ).flat();
     const counts = new Map<string, { total: number; chay: number; allergy: number }>();
+    const { today } = vietnamNow();
     for (const member of members) {
+      if (!presentOn(member, today)) continue;
       const entry = counts.get(String(member.classId)) || { total: 0, chay: 0, allergy: 0 };
       entry.total += 1;
       if (member.diet !== "none") entry.chay += 1;
@@ -261,11 +292,17 @@ export const classDetail = query({
     if (!canWorkOnClass(actor.role, actor.assignedClassIds, String(row._id))) throw new Error(BOARDING_FORBIDDEN);
     const date = args.date || vietnamDateFromUtcMs(Date.now());
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new Error(BOARDING_DATE_INVALID);
-    const members = await ctx.db
-      .query("boardingMembers")
-      .withIndex("by_class_active", (q) => q.eq("classId", String(row._id)).eq("active", true))
-      .collect();
+    const members = (
+      await ctx.db
+        .query("boardingMembers")
+        .withIndex("by_class_active", (q) => q.eq("classId", String(row._id)).eq("active", true))
+        .collect()
+    ).filter((member) => presentOn(member, date));
     const calendars = await calendarsFor(ctx, row.schoolYearId);
+    const now = vietnamNow();
+    const cutoff = await mealCutoff(ctx);
+    const dayRow = await classDayRow(ctx, String(row._id), date);
+    const attendanceByName = dayRow?.attendanceBy ? (await userNames(ctx, [dayRow.attendanceBy])).get(dayRow.attendanceBy) || "" : "";
     const sets = { buddhist: new Set(calendars.buddhist), catholic: new Set(calendars.catholic) };
     const mainClass = await mainClassNames(ctx, row.schoolYearId, members.map((m) => String(m.studentId)));
     const students = await Promise.all(
@@ -278,6 +315,15 @@ export const classDetail = query({
     return {
       date,
       canManage: actor.role === "manager",
+      day: {
+        cutoff,
+        mealState: mealEditState(actor.role, date, now.today, now.time, cutoff),
+        canAttend: canTakeAttendance(actor.role, date, now.today),
+        cancelledStudentIds: dayRow?.cancelledStudentIds || [],
+        absentStudentIds: dayRow?.absentStudentIds || [],
+        attendanceAt: dayRow?.attendanceAt || null,
+        attendanceByName,
+      },
       class: { _id: String(row._id), name: row.name, room: row.room || "", gender: row.gender || "", note: row.note || "" },
       members: members
         .map((member) => {
@@ -393,21 +439,51 @@ export const dayList = query({
         .query("boardingMembers")
         .withIndex("by_year_active", (q) => q.eq("schoolYearId", yearId).eq("active", true))
         .collect()
-    ).filter((member) => classIds.has(String(member.classId)));
+    ).filter((member) => classIds.has(String(member.classId)) && presentOn(member, args.date));
+    const dayRows = await ctx.db
+      .query("boardingClassDays")
+      .withIndex("by_year_date", (q) => q.eq("schoolYearId", yearId).eq("date", args.date))
+      .collect();
+    const dayByClass = new Map(dayRows.map((row) => [String(row.classId), row]));
+    const menu = await ctx.db.query("boardingMenus").withIndex("by_date", (q) => q.eq("date", args.date)).first();
+    const now = vietnamNow();
+    const cutoff = await mealCutoff(ctx);
     const calendars = await calendarsFor(ctx, yearId);
     const sets = { buddhist: new Set(calendars.buddhist), catholic: new Set(calendars.catholic) };
     const mainClass = await mainClassNames(ctx, yearId, members.map((m) => String(m.studentId)));
     const classById = new Map(classes.map((row) => [String(row._id), row]));
-    const totals = { total: 0, normal: 0, buddhist: 0, catholic: 0 };
-    const rows = [];
+    const totals = { members: 0, cancelled: 0, absent: 0, total: 0, normal: 0, buddhist: 0, catholic: 0 };
+    const rows: {
+      cancelled: boolean;
+      absent: boolean;
+      className: string;
+      room: string;
+      fullName: string;
+      dateOfBirth: string;
+      gender: string;
+      mainClass: string;
+      diet: string;
+      menu: "normal" | "buddhist" | "catholic";
+      allergyNote: string;
+    }[] = [];
     for (const member of members) {
       const student = await ctx.db.get(member.studentId as any);
       if (!student) continue;
       const menu = mealMenuOn(member, args.date, sets);
-      totals.total += 1;
-      totals[menu] += 1;
+      const day = dayByClass.get(String(member.classId));
+      const cancelled = Boolean(day?.cancelledStudentIds.includes(String(member.studentId)));
+      const absent = Boolean(day?.absentStudentIds.includes(String(member.studentId)));
+      totals.members += 1;
+      if (cancelled) totals.cancelled += 1;
+      else {
+        totals.total += 1;
+        totals[menu] += 1;
+      }
+      if (absent) totals.absent += 1;
       const boardingClass = classById.get(String(member.classId))!;
       rows.push({
+        cancelled,
+        absent,
         className: boardingClass.name,
         room: boardingClass.room || "",
         fullName: (student as any).fullName,
@@ -425,7 +501,51 @@ export const dayList = query({
         a.mainClass.localeCompare(b.mainClass, "vi", { numeric: true }) ||
         a.fullName.localeCompare(b.fullName, "vi"),
     );
-    return { date: args.date, rows, totals };
+    // Kitchen summary per lớp bán trú (room + people in charge), absences from điểm danh cuối buổi.
+    const staffRows = (
+      await Promise.all(
+        classes.map((row) =>
+          ctx.db.query("boardingClassStaff").withIndex("by_class", (q) => q.eq("classId", String(row._id))).collect(),
+        ),
+      )
+    ).flat();
+    const staffNames = await userNames(ctx, staffRows.map((row) => String(row.userId)));
+    const byClass = classes
+      .map((row) => {
+        const list = rows.filter((r) => r.className === row.name);
+        const day = dayByClass.get(String(row._id));
+        const eating = list.filter((r) => !r.cancelled);
+        return {
+          classId: String(row._id),
+          className: row.name,
+          room: row.room || "",
+          staff: staffRows
+            .filter((staff) => String(staff.classId) === String(row._id))
+            .map((staff) => staffNames.get(String(staff.userId)) || "")
+            .filter(Boolean),
+          members: list.length,
+          cancelled: list.length - eating.length,
+          total: eating.length,
+          normal: eating.filter((r) => r.menu === "normal").length,
+          buddhist: eating.filter((r) => r.menu === "buddhist").length,
+          catholic: eating.filter((r) => r.menu === "catholic").length,
+          absent: list.filter((r) => r.absent).length,
+          attendanceTaken: Boolean(day?.attendanceAt),
+        };
+      })
+      .sort((a, b) => a.room.localeCompare(b.room, "vi", { numeric: true }) || a.className.localeCompare(b.className, "vi"));
+    return {
+      date: args.date,
+      rows,
+      totals,
+      byClass,
+      cutoff,
+      locked: args.date < now.today || (args.date === now.today && now.time >= cutoff),
+      canManage: actor.role === "manager",
+      menu: menu
+        ? { normal: menu.normal || "", buddhist: menu.buddhist || "", catholic: menu.catholic || "", dessert: menu.dessert || "" }
+        : null,
+    };
   },
 });
 
@@ -817,3 +937,283 @@ export const importRoster = mutation({
     return { sheets: report, created, added };
   },
 });
+
+/* ------------------------------ đợt 2: thực đơn, báo cơm, điểm danh ------------------------------ */
+
+/** Thực đơn of the week starting on the Monday of `date` (everyone with a Bán trú role reads it). */
+export const menuWeek = query({
+  args: { date: v.string() },
+  handler: async (ctx, args) => {
+    const actor = await boardingActorOrThrow(ctx);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(args.date)) throw new Error(BOARDING_DATE_INVALID);
+    const monday = mondayOf(args.date);
+    const days = [];
+    for (let i = 0; i < 7; i += 1) {
+      const date = addDays(monday, i);
+      const row = await ctx.db.query("boardingMenus").withIndex("by_date", (q) => q.eq("date", date)).first();
+      days.push({
+        date,
+        normal: row?.normal || "",
+        buddhist: row?.buddhist || "",
+        catholic: row?.catholic || "",
+        dessert: row?.dessert || "",
+      });
+    }
+    return { monday, days, canEdit: actor.role === "manager" };
+  },
+});
+
+/** Quản lý enters / changes one day's menu (today or any other day). */
+export const setMenu = mutation({
+  args: {
+    date: v.string(),
+    normal: v.optional(v.string()),
+    buddhist: v.optional(v.string()),
+    catholic: v.optional(v.string()),
+    dessert: v.optional(v.string()),
+  },
+  handler: async (ctx, args) => {
+    const actor = await boardingActorOrThrow(ctx);
+    assertManager(actor);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(args.date)) throw new Error(BOARDING_DATE_INVALID);
+    const patch = {
+      normal: cleanMenuText(args.normal),
+      buddhist: cleanMenuText(args.buddhist),
+      catholic: cleanMenuText(args.catholic),
+      dessert: cleanMenuText(args.dessert),
+      updatedBy: actor.userId,
+      updatedAt: Date.now(),
+    };
+    const existing = await ctx.db.query("boardingMenus").withIndex("by_date", (q) => q.eq("date", args.date)).first();
+    if (existing) await ctx.db.patch(existing._id, patch);
+    else await ctx.db.insert("boardingMenus", { date: args.date, ...patch });
+  },
+});
+
+/** Copy a whole week's menu onto another week (Monday → Monday), overwriting the target days. */
+export const copyMenuWeek = mutation({
+  args: { fromDate: v.string(), toDate: v.string() },
+  handler: async (ctx, args) => {
+    const actor = await boardingActorOrThrow(ctx);
+    assertManager(actor);
+    const from = mondayOf(args.fromDate);
+    const to = mondayOf(args.toDate);
+    if (from === to) return { copied: 0 };
+    let copied = 0;
+    for (let i = 0; i < 7; i += 1) {
+      const source = await ctx.db.query("boardingMenus").withIndex("by_date", (q) => q.eq("date", addDays(from, i))).first();
+      if (!source) continue;
+      const date = addDays(to, i);
+      const patch = { normal: source.normal, buddhist: source.buddhist, catholic: source.catholic, dessert: source.dessert, updatedBy: actor.userId, updatedAt: Date.now() };
+      const existing = await ctx.db.query("boardingMenus").withIndex("by_date", (q) => q.eq("date", date)).first();
+      if (existing) await ctx.db.patch(existing._id, patch);
+      else await ctx.db.insert("boardingMenus", { date, ...patch });
+      copied += 1;
+    }
+    return { copied };
+  },
+});
+
+async function writeClassDay(
+  ctx: MutationCtx,
+  actor: Actor,
+  classRow: any,
+  date: string,
+  patch: { cancelledStudentIds?: string[]; absentStudentIds?: string[]; attendanceAt?: number; attendanceBy?: string },
+) {
+  const existing = await classDayRow(ctx, String(classRow._id), date);
+  const now = Date.now();
+  if (existing) await ctx.db.patch(existing._id, { ...patch, updatedBy: actor.userId, updatedAt: now });
+  else {
+    await ctx.db.insert("boardingClassDays", {
+      classId: String(classRow._id),
+      schoolYearId: classRow.schoolYearId,
+      date,
+      cancelledStudentIds: patch.cancelledStudentIds || [],
+      absentStudentIds: patch.absentStudentIds || [],
+      attendanceAt: patch.attendanceAt,
+      attendanceBy: patch.attendanceBy,
+      updatedBy: actor.userId,
+      updatedAt: now,
+    });
+  }
+}
+
+async function classStudentIds(ctx: DbCtx, classId: string, date: string) {
+  const members = await ctx.db
+    .query("boardingMembers")
+    .withIndex("by_class_active", (q) => q.eq("classId", classId).eq("active", true))
+    .collect();
+  return new Set(members.filter((m) => presentOn(m, date)).map((m) => String(m.studentId)));
+}
+
+/** Báo cơm: cancel (or restore) the meal of some students on `date`. After the cut-off only Quản lý. */
+export const setMealCancelled = mutation({
+  args: { classId: v.string(), date: v.string(), studentIds: v.array(v.string()), cancelled: v.boolean() },
+  handler: async (ctx, args) => {
+    const actor = await boardingActorOrThrow(ctx);
+    const row = await classOrThrow(ctx, args.classId);
+    if (!canWorkOnClass(actor.role, actor.assignedClassIds, String(row._id))) throw new Error(BOARDING_FORBIDDEN);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(args.date)) throw new Error(BOARDING_DATE_INVALID);
+    const now = vietnamNow();
+    if (mealEditState(actor.role, args.date, now.today, now.time, await mealCutoff(ctx)) !== "open") {
+      throw new Error(BOARDING_MEAL_LOCKED);
+    }
+    const inClass = await classStudentIds(ctx, String(row._id), args.date);
+    if (args.studentIds.length > 200 || args.studentIds.some((id) => !inClass.has(id))) throw new Error(BOARDING_STUDENT_INVALID);
+    const current = new Set((await classDayRow(ctx, String(row._id), args.date))?.cancelledStudentIds || []);
+    for (const id of args.studentIds) {
+      if (args.cancelled) current.add(id);
+      else current.delete(id);
+    }
+    await writeClassDay(ctx, actor, row, args.date, { cancelledStudentIds: [...current] });
+  },
+});
+
+/** Điểm danh cuối buổi bán trú: the absent students of the lớp on `date` (replaces the earlier save). */
+export const saveAttendance = mutation({
+  args: { classId: v.string(), date: v.string(), absentStudentIds: v.array(v.string()) },
+  handler: async (ctx, args) => {
+    const actor = await boardingActorOrThrow(ctx);
+    const row = await classOrThrow(ctx, args.classId);
+    if (!canWorkOnClass(actor.role, actor.assignedClassIds, String(row._id))) throw new Error(BOARDING_FORBIDDEN);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(args.date)) throw new Error(BOARDING_DATE_INVALID);
+    if (!canTakeAttendance(actor.role, args.date, vietnamNow().today)) throw new Error(BOARDING_ATTENDANCE_LOCKED);
+    const inClass = await classStudentIds(ctx, String(row._id), args.date);
+    const absent = [...new Set(args.absentStudentIds)];
+    if (absent.some((id) => !inClass.has(id))) throw new Error(BOARDING_STUDENT_INVALID);
+    await writeClassDay(ctx, actor, row, args.date, { absentStudentIds: absent, attendanceAt: Date.now(), attendanceBy: actor.userId });
+    await writeAudit(ctx, {
+      actorUserId: actor.userId,
+      action: "boarding.attendance_saved",
+      details: JSON.stringify({ classId: row._id, date: args.date, absent: absent.length }),
+    });
+  },
+});
+
+export const setMealCutoff = mutation({
+  args: { time: v.string() },
+  handler: async (ctx, args) => {
+    const actor = await boardingActorOrThrow(ctx);
+    assertManager(actor);
+    const time = cleanCutoff(args.time);
+    const existing = await ctx.db.query("systemSettings").withIndex("by_key", (q) => q.eq("key", MEAL_CUTOFF_SETTING)).unique();
+    const now = Date.now();
+    if (existing) await ctx.db.patch(existing._id, { stringValue: time, updatedBy: actor.userId, updatedAt: now });
+    else await ctx.db.insert("systemSettings", { key: MEAL_CUTOFF_SETTING, stringValue: time, updatedBy: actor.userId, createdAt: now, updatedAt: now });
+    await writeAudit(ctx, { actorUserId: actor.userId, action: "boarding.meal_cutoff_set", details: JSON.stringify({ time }) });
+  },
+});
+
+/** Students who left a lớp bán trú in the last 14 days because they stopped school (for the page banner). */
+export const recentLeavers = query({
+  args: {},
+  handler: async (ctx) => {
+    const actor = await boardingActorOrThrow(ctx);
+    return await recentLeaverRows(ctx, actor.role, actor.assignedClassIds);
+  },
+});
+
+export const LEAVER_NOTICE_MS = 14 * 24 * 3600 * 1000;
+
+async function recentLeaverRows(ctx: DbCtx, role: BoardingRole | null, assignedClassIds: Set<string>) {
+  const now = Date.now();
+  const years = await ctx.db.query("schoolYears").collect();
+  const year = pickSchoolYearForDate(years, vietnamNow().today);
+  if (!year || !role) return [];
+  const rows = await ctx.db
+    .query("boardingMembers")
+    .withIndex("by_year_left", (q) => q.eq("schoolYearId", String(year._id)).gt("leftAt", now - LEAVER_NOTICE_MS))
+    .collect();
+  const out = [];
+  for (const member of rows) {
+    if (member.leftReason !== "withdrawn") continue;
+    if (!canWorkOnClass(role, assignedClassIds, String(member.classId))) continue;
+    const student = await ctx.db.get(member.studentId as any);
+    const boardingClass = await ctx.db.get(member.classId as any);
+    out.push({
+      memberId: String(member._id),
+      fullName: (student as any)?.fullName || "",
+      className: (boardingClass as any)?.name || "",
+      lastDay: member.endDate || "",
+      leftAt: member.leftAt || 0,
+    });
+  }
+  return out.sort((a, b) => b.leftAt - a.leftAt);
+}
+
+/**
+ * Bell items for Quản lý / Nghiệp vụ bán trú: a student of their lớp bán trú stopped school (nghỉ
+ * học in Lớp học) and was taken out of bán trú. The text never carries the student's name (Android
+ * shows feed text on the lock screen); the Bán trú page lists the names.
+ */
+export async function boardingNotificationItems(ctx: DbCtx, user: any, boardingAccess: string | undefined) {
+  const role = boardingRoleFor(user.role, boardingAccess);
+  if (!role) return [];
+  const assigned = await ctx.db
+    .query("boardingClassStaff")
+    .withIndex("by_user", (q) => q.eq("userId", String(user._id)))
+    .collect();
+  const rows = await recentLeaverRows(ctx, role, new Set(assigned.map((row) => String(row.classId))));
+  return rows.map((row) => ({
+    key: `boarding:student_left:${row.memberId}`,
+    kind: "boarding" as const,
+    sourceType: "boarding_student_left" as const,
+    sourceId: row.memberId,
+    menu: "boarding",
+    title: "Học sinh rời lớp bán trú",
+    description: `Một học sinh lớp bán trú ${row.className} đã nghỉ học${row.lastDay ? `, ăn bán trú đến hết ngày ${row.lastDay.split("-").reverse().join("/")}` : ""}.`,
+    dueAt: row.leftAt,
+    milestoneHours: 0,
+    milestoneLabel: "Bán trú",
+    availableAt: row.leftAt,
+  }));
+}
+
+/**
+ * Called by homeroomClasses.withdrawStudent: the student stops school from `date`, so they leave
+ * their lớp bán trú (last meal the day before) and the people in charge are told (owner rule 8).
+ */
+export async function leaveBoardingOnWithdraw(
+  ctx: MutationCtx,
+  args: { studentId: string; schoolYearId: string; date: string; actorUserId: string },
+) {
+  const rows = await ctx.db
+    .query("boardingMembers")
+    .withIndex("by_student_year", (q) => q.eq("studentId", args.studentId).eq("schoolYearId", args.schoolYearId))
+    .collect();
+  const member = rows.find((row) => row.active);
+  if (!member) return;
+  const lastDay = addDays(args.date, -1);
+  const now = Date.now();
+  await ctx.db.patch(member._id, {
+    endDate: lastDay,
+    active: lastDay >= vietnamNow().today,
+    leftAt: now,
+    leftReason: "withdrawn",
+    updatedBy: args.actorUserId,
+    updatedAt: now,
+  });
+  const staff = await ctx.db.query("boardingClassStaff").withIndex("by_class", (q) => q.eq("classId", String(member.classId))).collect();
+  const groups = await ctx.db.query("permissionGroups").collect();
+  const managerGroups = new Set(
+    groups
+      .filter((group) => group.active && (group.menuAccess || []).some((entry) => entry.menu === "boarding" && entry.access === "boarding_manager"))
+      .map((group) => String(group._id)),
+  );
+  const users = await ctx.db.query("users").withIndex("by_status", (q) => q.eq("status", "active")).collect();
+  const recipients = new Set<string>(staff.map((row) => String(row.userId)));
+  for (const user of users) if (user.permissionGroupId && managerGroups.has(String(user.permissionGroupId))) recipients.add(String(user._id));
+  recipients.delete(args.actorUserId);
+  const boardingClass = await ctx.db.get(member.classId as any);
+  if (recipients.size) {
+    await ctx.scheduler.runAfter(0, internal.pushActions.sendToUsers, {
+      userIds: [...recipients],
+      title: "Học sinh rời lớp bán trú",
+      body: `Một học sinh lớp bán trú ${(boardingClass as any)?.name || ""} đã nghỉ học. Mở Bán trú để xem.`,
+      kind: "boarding",
+      sourceType: "boarding_student_left",
+      sourceId: String(member._id),
+    });
+  }
+}

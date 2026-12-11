@@ -229,14 +229,45 @@ export default defineSchema({
     noChayDates: v.optional(v.array(v.string())),
     active: v.boolean(),
     leftAt: v.optional(v.number()),
+    /** "removed" (Quản lý took the student out) | "withdrawn" (nghỉ học in Lớp học). */
     leftReason: v.optional(v.string()),
+    /** Last day the student eats bán trú (a withdrawal dated in the future keeps them until then). */
+    endDate: v.optional(v.string()),
     createdBy: v.string(),
     updatedBy: v.optional(v.string()),
     ...timestamps,
   })
     .index("by_class_active", ["classId", "active"])
     .index("by_student_year", ["studentId", "schoolYearId"])
-    .index("by_year_active", ["schoolYearId", "active"]),
+    .index("by_year_active", ["schoolYearId", "active"])
+    .index("by_year_left", ["schoolYearId", "leftAt"]),
+  /** Thực đơn of one day for the whole school: three menus (owner 2026-12-11) + tráng miệng. */
+  boardingMenus: defineTable({
+    date: v.string(),
+    normal: v.optional(v.string()),
+    buddhist: v.optional(v.string()),
+    catholic: v.optional(v.string()),
+    dessert: v.optional(v.string()),
+    updatedBy: v.string(),
+    updatedAt: v.number(),
+  }).index("by_date", ["date"]),
+  /**
+   * One lớp bán trú on one day: báo cơm (students whose meal is cancelled, before the cut-off) and
+   * điểm danh cuối buổi (students absent at the end of the bán trú session). No row = nothing yet.
+   */
+  boardingClassDays: defineTable({
+    classId: v.string(),
+    schoolYearId: v.string(),
+    date: v.string(),
+    cancelledStudentIds: v.array(v.string()),
+    absentStudentIds: v.array(v.string()),
+    attendanceAt: v.optional(v.number()),
+    attendanceBy: v.optional(v.string()),
+    updatedBy: v.string(),
+    updatedAt: v.number(),
+  })
+    .index("by_class_date", ["classId", "date"])
+    .index("by_year_date", ["schoolYearId", "date"]),
   /** Chay days of one religion for one school year, set by Quản lý bán trú. */
   boardingFastingCalendars: defineTable({
     schoolYearId: v.string(),

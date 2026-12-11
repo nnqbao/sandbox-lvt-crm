@@ -135,6 +135,7 @@ export const SCHOOL_YEAR_USAGE_TABLES = [
   "boardingClasses",
   "boardingMembers",
   "boardingFastingCalendars",
+  "boardingClassDays",
 ] as const;
 
 /**

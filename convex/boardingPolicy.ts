@@ -184,3 +184,68 @@ export function parseSheetTitle(title: string): { gender?: "nam" | "nu"; room: s
   if (teacherAt < 0) return { gender, room: rest, teacher: "" };
   return { gender, room: rest.slice(0, teacherAt).trim(), teacher: rest.slice(teacherAt).trim() };
 }
+
+/* ------------------------------ đợt 2: báo cơm, điểm danh ------------------------------ */
+
+export const DEFAULT_MEAL_CUTOFF = "09:00";
+export const MEAL_CUTOFF_SETTING = "boarding.mealCutoff";
+export const BOARDING_MEAL_LOCKED = "BOARDING_MEAL_LOCKED";
+export const BOARDING_ATTENDANCE_LOCKED = "BOARDING_ATTENDANCE_LOCKED";
+export const BOARDING_CUTOFF_INVALID = "BOARDING_CUTOFF_INVALID";
+export const BOARDING_MENU_TOO_LONG = "BOARDING_MENU_TOO_LONG";
+
+/** Báo cơm (cancel a meal) — owner rule 9: after the day's cut-off only Quản lý may change it. */
+export function mealEditState(
+  role: BoardingRole | null,
+  date: string,
+  today: string,
+  nowTime: string,
+  cutoff: string,
+): "open" | "locked" | "past" {
+  if (role === "manager") return "open";
+  if (date < today) return "past";
+  if (date === today && nowTime >= cutoff) return "locked";
+  return "open";
+}
+
+/** Điểm danh cuối buổi: never ahead of time; Nghiệp vụ only today, Quản lý also earlier days. */
+export function canTakeAttendance(role: BoardingRole | null, date: string, today: string): boolean {
+  if (!role || date > today) return false;
+  return role === "manager" || date === today;
+}
+
+/** A student still eats bán trú on `date` (a withdrawal keeps them until their last day). */
+export function presentOn(member: { active?: boolean; endDate?: string }, date: string): boolean {
+  if (member.endDate) return date <= member.endDate;
+  return member.active !== false;
+}
+
+export function cleanCutoff(value: string): string {
+  const text = String(value || "").trim();
+  const m = text.match(/^(\d{1,2}):(\d{2})$/);
+  if (!m || Number(m[1]) > 23 || Number(m[2]) > 59) throw new Error(BOARDING_CUTOFF_INVALID);
+  return `${m[1].padStart(2, "0")}:${m[2]}`;
+}
+
+export function cleanMenuText(value: string | undefined): string | undefined {
+  const text = String(value || "")
+    .split("\n")
+    .map((line) => line.replace(/\s+/g, " ").trim())
+    .filter(Boolean)
+    .join("\n");
+  if (text.length > 600) throw new Error(BOARDING_MENU_TOO_LONG);
+  return text || undefined;
+}
+
+/** Monday of the week of `date` (YYYY-MM-DD). */
+export function mondayOf(date: string): string {
+  const d = new Date(`${date}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() - ((d.getUTCDay() + 6) % 7));
+  return d.toISOString().slice(0, 10);
+}
+
+export function addDays(date: string, days: number): string {
+  const d = new Date(`${date}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + days);
+  return d.toISOString().slice(0, 10);
+}

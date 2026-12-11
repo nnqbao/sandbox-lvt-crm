@@ -43,6 +43,7 @@ export const SCHOOL_YEAR_USAGE_LABELS = {
   boardingClasses: 'lớp bán trú',
   boardingMembers: 'học sinh bán trú',
   boardingFastingCalendars: 'lịch ngày chay',
+  boardingClassDays: 'báo cơm / điểm danh bán trú',
 };
 
 export function messageFor(error) {
@@ -259,6 +260,10 @@ export function messageFor(error) {
     BOARDING_NOTE_TOO_LONG: 'Ghi chú quá dài.',
     BOARDING_DATE_INVALID: 'Ngày không hợp lệ hoặc nằm ngoài năm học.',
     BOARDING_YEAR_NOT_FOUND: 'Chưa có năm học bao gồm ngày hôm nay. Vào Thiết lập năm học để tạo.',
+    BOARDING_MEAL_LOCKED: 'Đã quá giờ chốt báo cơm hoặc ngày đã qua. Liên hệ Quản lý bán trú để sửa.',
+    BOARDING_ATTENDANCE_LOCKED: 'Chỉ điểm danh bán trú cho hôm nay (Quản lý bán trú sửa được ngày trước).',
+    BOARDING_CUTOFF_INVALID: 'Giờ chốt không hợp lệ (dạng HH:mm, ví dụ 09:00).',
+    BOARDING_MENU_TOO_LONG: 'Thực đơn mỗi loại tối đa 600 ký tự.',
     INVALID_EVALUATION_FILE: 'File đánh giá phải là PDF/PNG/JPG tối đa 20MB.',
     INVALID_FAULT_REASON: 'Lý do ghi nhận lỗi bắt buộc và tối đa 2.000 ký tự.',
     INVALID_EVALUATION_TEXT: 'Nội dung đánh giá bắt buộc và tối đa 5.000 ký tự.',

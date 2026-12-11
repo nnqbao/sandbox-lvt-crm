@@ -151,10 +151,71 @@ test('allergy notes are the most visible thing on the Bán trú screens and in t
   const css = read('src/boarding/boardingMeals.css');
   for (const src of [detail, day]) {
     assert.match(src, /<AllergyBanner items=/);
-    assert.match(src, /className=\{\w\.allergyNote \? 'has-allergy' : ''\}/);
+    assert.match(src, /\w\.allergyNote \? 'has-allergy' : ''/);
     assert.match(src, /<AllergyBadge note=/);
   }
   assert.match(day, /XLSX\.utils\.book_append_sheet\(book, sheet, 'LUU Y DI UNG'\);[\s\S]*'Tong hop'/, 'allergy sheet comes first');
   assert.match(css, /\.bt-allergy \{[\s\S]*border: 2px solid var\(--lvt-coral-strong\)[\s\S]*font-weight: 800/);
   assert.match(read('src/boarding/AllergyAlert.jsx'), /role="alert"/);
+});
+
+import {
+  canTakeAttendance,
+  cleanCutoff,
+  cleanMenuText,
+  mealEditState,
+  mondayOf,
+  presentOn,
+} from '../convex/boardingPolicy.ts';
+
+test('báo cơm closes at the cut-off (9:00) for Nghiệp vụ; Quản lý can always correct', () => {
+  const today = '2026-12-11';
+  assert.equal(mealEditState('staff', today, today, '08:59', '09:00'), 'open');
+  assert.equal(mealEditState('staff', today, today, '09:00', '09:00'), 'locked');
+  assert.equal(mealEditState('staff', '2026-12-12', today, '15:00', '09:00'), 'open', 'future days stay open');
+  assert.equal(mealEditState('staff', '2026-12-10', today, '07:00', '09:00'), 'past');
+  assert.equal(mealEditState('manager', today, today, '13:00', '09:00'), 'open');
+  assert.equal(mealEditState('manager', '2026-12-01', today, '13:00', '09:00'), 'open');
+  assert.equal(cleanCutoff('9:30'), '09:30');
+  assert.throws(() => cleanCutoff('25:00'), /BOARDING_CUTOFF_INVALID/);
+});
+
+test('điểm danh cuối buổi: never ahead of time; Nghiệp vụ today only, Quản lý also earlier days', () => {
+  const today = '2026-12-11';
+  assert.equal(canTakeAttendance('staff', today, today), true);
+  assert.equal(canTakeAttendance('staff', '2026-12-10', today), false);
+  assert.equal(canTakeAttendance('manager', '2026-12-10', today), true);
+  assert.equal(canTakeAttendance('manager', '2026-12-12', today), false);
+  assert.equal(canTakeAttendance(null, today, today), false);
+});
+
+test('a student who stops school still eats until the day before, then leaves bán trú', () => {
+  assert.equal(presentOn({ active: true }, '2026-12-11'), true);
+  assert.equal(presentOn({ active: true, endDate: '2026-12-14' }, '2026-12-14'), true);
+  assert.equal(presentOn({ active: true, endDate: '2026-12-14' }, '2026-12-15'), false);
+  assert.equal(presentOn({ active: false }, '2026-12-11'), false);
+  assert.equal(mondayOf('2026-12-13'), '2026-12-07');
+  assert.equal(cleanMenuText(' Cơm \n\n  canh  chua '), 'Cơm\ncanh chua');
+  assert.throws(() => cleanMenuText('x'.repeat(601)), /BOARDING_MENU_TOO_LONG/);
+});
+
+test('đợt 2 server guards: menu is Quản lý only; báo cơm / điểm danh scoped to the lớp and to the cut-off', () => {
+  const src = read('convex/boardingMeals.ts');
+  const body = (name) => src.slice(src.indexOf(`export const ${name} =`), src.indexOf('\n});', src.indexOf(`export const ${name} =`)));
+  for (const name of ['setMenu', 'copyMenuWeek', 'setMealCutoff']) assert.match(body(name), /assertManager\(actor\)/, name);
+  for (const name of ['setMealCancelled', 'saveAttendance']) {
+    assert.match(body(name), /canWorkOnClass\(actor\.role, actor\.assignedClassIds/, `${name} scoped`);
+    assert.match(body(name), /inClass\.has\(id\)/, `${name} only students of that lớp`);
+  }
+  assert.match(body('setMealCancelled'), /mealEditState\(actor\.role[\s\S]*BOARDING_MEAL_LOCKED/);
+  assert.match(body('saveAttendance'), /canTakeAttendance\(actor\.role[\s\S]*BOARDING_ATTENDANCE_LOCKED/);
+  // Nghỉ học in Lớp học ends bán trú and tells the people in charge, without the child's name on lock screens.
+  assert.match(read('convex/homeroomClasses.ts'), /await leaveBoardingOnWithdraw\(ctx, \{/);
+  const leave = src.slice(src.indexOf('export async function leaveBoardingOnWithdraw'));
+  assert.match(leave, /internal\.pushActions\.sendToUsers/);
+  assert.doesNotMatch(leave.slice(leave.indexOf('sendToUsers')), /fullName/);
+  const bell = src.slice(src.indexOf('export async function boardingNotificationItems'), src.indexOf('export async function leaveBoardingOnWithdraw'));
+  assert.doesNotMatch(bell.slice(bell.indexOf('rows.map')), /fullName/, 'bell text never carries the name');
+  assert.match(read('convex/notifications.ts'), /boardingNotificationItems\(ctx, user, menuAccess\.boarding\)/);
+  assert.match(read('src/notifications/useNotificationFocus.js'), /if \(item\?\.kind === 'boarding'\) return 'boarding';/);
 });

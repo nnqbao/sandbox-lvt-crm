@@ -6,6 +6,7 @@ import BoardingReportsView from './BoardingReportsView';
 import BoardingClassesView from './BoardingClassesView.jsx';
 import BoardingDayList from './BoardingDayList.jsx';
 import FastingCalendarView from './FastingCalendarView.jsx';
+import BoardingMenuView from './BoardingMenuView.jsx';
 import './boarding.css';
 import './boardingMeals.css';
 
@@ -24,7 +25,7 @@ export default function BoardingPage({ canManage = false }) {
   const tabRefs = useRef({});
   if (role === undefined) return <div className="boarding-page"><p className="bt-muted">Đang tải…</p></div>;
   const tabs = [
-    ...(role ? [['classes', 'Lớp bán trú'], ['day', 'Danh sách hôm nay']] : []),
+    ...(role ? [['classes', 'Lớp bán trú'], ['day', 'Báo cơm & bếp'], ['menu', 'Thực đơn']] : []),
     ...(role === 'manager' ? [['fasting', 'Lịch ngày chay']] : []),
     ...(canManage ? [['periods', 'Kỳ bán trú']] : []),
     ['participants', 'Giáo viên tham gia'],
@@ -72,6 +73,7 @@ export default function BoardingPage({ canManage = false }) {
       <div role="tabpanel" id={`boarding-panel-${active}`} aria-labelledby={`boarding-tab-${active}`}>
         {active === 'classes' ? <BoardingClassesView schoolYearId={schoolYearId} onSchoolYearChange={setSchoolYearId} /> : null}
         {active === 'day' ? <BoardingDayList /> : null}
+        {active === 'menu' ? <BoardingMenuView /> : null}
         {active === 'fasting' ? <FastingCalendarView schoolYearId={yearId} canManage={role === 'manager'} /> : null}
         {active === 'periods' ? <BoardingManagement /> : null}
         {active === 'participants' ? <BoardingReportsView /> : null}

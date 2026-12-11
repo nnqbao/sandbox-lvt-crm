@@ -131,26 +131,53 @@ function overview(_args, { persona }) {
 function classDetail(args, { persona }) {
   const c = BT_CLASSES.find((x) => x._id === args.classId) || BT_CLASSES[0];
   const date = args.date || '2026-12-09';
+  const list = btMembers().filter((m) => m.classId === c._id);
   return {
     date,
     canManage: btRole(persona) === 'manager',
+    day: {
+      cutoff: '09:00',
+      mealState: btRole(persona) === 'manager' ? 'open' : 'locked',
+      canAttend: true,
+      cancelledStudentIds: [list[5]?.studentId].filter(Boolean),
+      absentStudentIds: [list[8]?.studentId].filter(Boolean),
+      attendanceAt: null,
+      attendanceByName: '',
+    },
     class: { _id: c._id, name: c.name, room: c.room, gender: c.gender, note: '' },
     members: btMembers().filter((m) => m.classId === c._id).map((m) => ({ ...m, menuToday: menuOn(m, date) })),
   };
 }
 function dayList(args, { persona }) {
   const ids = new Set(visibleClasses(persona).map((c) => c._id));
-  const totals = { total: 0, normal: 0, buddhist: 0, catholic: 0 };
+  const totals = { members: 0, cancelled: 0, absent: 0, total: 0, normal: 0, buddhist: 0, catholic: 0 };
   const rows = btMembers()
     .filter((m) => ids.has(m.classId))
-    .map((m) => {
+    .map((m, i) => {
       const c = BT_CLASSES.find((x) => x._id === m.classId);
       const menu = menuOn(m, args.date);
-      totals.total += 1;
-      totals[menu] += 1;
-      return { className: c.name, room: c.room, fullName: m.fullName, dateOfBirth: m.dateOfBirth, gender: m.gender, mainClass: m.mainClass, diet: m.diet, menu, allergyNote: m.allergyNote };
+      const cancelled = i === 15 || i === 22;
+      const absent = i === 24;
+      totals.members += 1;
+      if (cancelled) totals.cancelled += 1;
+      else { totals.total += 1; totals[menu] += 1; }
+      if (absent) totals.absent += 1;
+      return { cancelled, absent, className: c.name, room: c.room, fullName: m.fullName, dateOfBirth: m.dateOfBirth, gender: m.gender, mainClass: m.mainClass, diet: m.diet, menu, allergyNote: m.allergyNote };
     });
-  return { date: args.date, rows, totals };
+  const byClass = visibleClasses(persona).map((c, ci) => {
+    const list = rows.filter((r) => r.className === c.name);
+    const eating = list.filter((r) => !r.cancelled);
+    return {
+      classId: c._id, className: c.name, room: c.room, staff: c.staff.map((id) => userById(id)?.name || ''),
+      members: list.length, cancelled: list.length - eating.length, total: eating.length,
+      normal: eating.filter((r) => r.menu === 'normal').length, buddhist: eating.filter((r) => r.menu === 'buddhist').length,
+      catholic: eating.filter((r) => r.menu === 'catholic').length, absent: list.filter((r) => r.absent).length, attendanceTaken: ci !== 2,
+    };
+  });
+  return {
+    date: args.date, rows, totals, byClass, cutoff: '09:00', locked: true, canManage: btRole(persona) === 'manager',
+    menu: { normal: 'Cơm trắng\nCanh chua cá lóc\nThịt kho trứng', buddhist: 'Cơm trắng\nCanh rau củ\nĐậu hũ sốt cà', catholic: 'Cơm trắng\nCanh chua\nCá kho tộ', dessert: 'Chuối' },
+  };
 }
 function studentPicker() {
   const taken = new Map(btMembers().map((m) => [m.studentId, m.classId]));
@@ -172,5 +199,26 @@ export const queries = {
   'boardingMeals:classDetail': classDetail,
   'boardingMeals:dayList': dayList,
   'boardingMeals:studentPicker': studentPicker,
+  'boardingMeals:recentLeavers': () => [],
+  'boardingMeals:menuWeek': (args, { persona }) => {
+    const d = new Date(`${args.date}T00:00:00Z`);
+    d.setUTCDate(d.getUTCDate() - ((d.getUTCDay() + 6) % 7));
+    const monday = d.toISOString().slice(0, 10);
+    const dishes = [
+      ['Canh chua cá lóc, thịt kho trứng', 'Canh rau củ, đậu hũ sốt cà', 'Canh chua, cá kho tộ', 'Chuối'],
+      ['Canh bí đỏ, gà rô ti', 'Canh bí đỏ, nấm xào', 'Canh bí đỏ, cá chiên', 'Sữa chua'],
+      ['Canh cải, bò xào', 'Canh cải, chả chay', 'Canh cải, cá sốt', 'Dưa hấu'],
+    ];
+    return {
+      monday,
+      canEdit: btRole(persona) === 'manager',
+      days: Array.from({ length: 7 }, (_, i) => {
+        const x = new Date(`${monday}T00:00:00Z`);
+        x.setUTCDate(x.getUTCDate() + i);
+        const m = i < 3 ? dishes[i] : ['', '', '', ''];
+        return { date: x.toISOString().slice(0, 10), normal: m[0], buddhist: m[1], catholic: m[2], dessert: m[3] };
+      }),
+    };
+  },
   'boardingMeals:fastingCalendars': () => ({ schoolYearId: YEAR._id, startDate: YEAR.startDate, endDate: YEAR.endDate, buddhist: BUDDHIST, catholic: CATHOLIC }),
 };

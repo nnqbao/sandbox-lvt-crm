@@ -1,49 +1,38 @@
 import React, { useState } from 'react';
-import { useQuery } from 'convex/react';
+import { useMutation, useQuery } from 'convex/react';
 import { anyApi } from 'convex/server';
 import * as XLSX from 'xlsx';
+import { messageFor } from '../lib/appErrorMessage';
 import { DIET_LABELS, MENU_LABELS, formatVnDate, todayVn } from './boardingMealLabels.js';
 import { AllergyBadge, AllergyBanner } from './AllergyAlert.jsx';
 
 function exportDayList(data) {
-  const header = ['STT', 'Lớp bán trú', 'Phòng', 'Họ và tên', 'Ngày sinh', 'Giới tính', 'Lớp', 'Chế độ ăn', 'Suất hôm nay', 'Lưu ý dị ứng'];
-  const rows = data.rows.map((r, i) => [
-    i + 1,
-    r.className,
-    r.room,
-    r.fullName,
-    formatVnDate(r.dateOfBirth),
-    r.gender,
-    r.mainClass,
-    DIET_LABELS[r.diet],
-    MENU_LABELS[r.menu],
-    r.allergyNote,
-  ]);
-  const byClass = new Map();
-  for (const r of data.rows) {
-    const key = `${r.className}|${r.room}`;
-    const entry = byClass.get(key) || { className: r.className, room: r.room, total: 0, normal: 0, buddhist: 0, catholic: 0 };
-    entry.total += 1;
-    entry[r.menu] += 1;
-    byClass.set(key, entry);
-  }
-  const summary = [
-    [`TỔNG HỢP SUẤT ĂN BÁN TRÚ NGÀY ${formatVnDate(data.date)}`],
-    [],
-    ['Lớp bán trú', 'Phòng', 'Tổng suất', 'Bình thường', 'Chay Phật giáo', 'Chay Công giáo'],
-    ...[...byClass.values()].map((c) => [c.className, c.room, c.total, c.normal, c.buddhist, c.catholic]),
-    ['Toàn trường', '', data.totals.total, data.totals.normal, data.totals.buddhist, data.totals.catholic],
-    [],
-    [`Học sinh có lưu ý dị ứng: ${data.rows.filter((r) => r.allergyNote).length} — xem sheet LUU Y DI UNG`],
-  ];
+  const eating = data.rows.filter((r) => !r.cancelled);
   // Allergy notes go first so the kitchen sees them before anything else.
-  const allergies = data.rows.filter((r) => r.allergyNote);
+  const allergies = eating.filter((r) => r.allergyNote);
   const allergySheet = [
     [`⚠ LƯU Ý DỊ ỨNG NGÀY ${formatVnDate(data.date)} — ${allergies.length} học sinh`],
     [],
     ['STT', 'Họ và tên', 'Lớp', 'Lớp bán trú', 'Phòng', 'Suất hôm nay', 'KHÔNG ĐƯỢC ĂN / DỊ ỨNG'],
     ...allergies.map((r, i) => [i + 1, r.fullName, r.mainClass, r.className, r.room, MENU_LABELS[r.menu], r.allergyNote]),
   ];
+  const summary = [
+    [`TỔNG HỢP SUẤT ĂN BÁN TRÚ NGÀY ${formatVnDate(data.date)}`],
+    data.menu
+      ? [`Thực đơn — Bình thường: ${data.menu.normal || '—'} | Chay Phật giáo: ${data.menu.buddhist || '—'} | Chay Công giáo: ${data.menu.catholic || '—'} | Tráng miệng: ${data.menu.dessert || '—'}`]
+      : ['Chưa có thực đơn'],
+    [],
+    ['Lớp bán trú', 'Phòng', 'Phụ trách', 'Sĩ số', 'Báo nghỉ', 'Tổng suất', 'Bình thường', 'Chay Phật giáo', 'Chay Công giáo', 'Vắng cuối buổi', 'Đã điểm danh'],
+    ...data.byClass.map((c) => [c.className, c.room, c.staff.join(', '), c.members, c.cancelled, c.total, c.normal, c.buddhist, c.catholic, c.absent, c.attendanceTaken ? 'Có' : 'Chưa']),
+    ['Toàn trường', '', '', data.totals.members, data.totals.cancelled, data.totals.total, data.totals.normal, data.totals.buddhist, data.totals.catholic, data.totals.absent, ''],
+    [],
+    [`Học sinh có lưu ý dị ứng (đang ăn): ${allergies.length} — xem sheet LUU Y DI UNG`],
+  ];
+  const header = ['STT', 'Lớp bán trú', 'Phòng', 'Họ và tên', 'Ngày sinh', 'Giới tính', 'Lớp', 'Chế độ ăn', 'Suất hôm nay', 'Báo nghỉ', 'Vắng cuối buổi', 'Lưu ý dị ứng'];
+  const rows = data.rows.map((r, i) => [
+    i + 1, r.className, r.room, r.fullName, formatVnDate(r.dateOfBirth), r.gender, r.mainClass,
+    DIET_LABELS[r.diet], r.cancelled ? '—' : MENU_LABELS[r.menu], r.cancelled ? 'Nghỉ' : '', r.absent ? 'Vắng' : '', r.allergyNote,
+  ]);
   const book = XLSX.utils.book_new();
   if (allergies.length) {
     const sheet = XLSX.utils.aoa_to_sheet(allergySheet);
@@ -55,17 +44,27 @@ function exportDayList(data) {
   XLSX.writeFile(book, `ban_tru_${data.date}.xlsx`);
 }
 
-/** Danh sách học sinh ăn bán trú trong ngày + xuất Excel (đợt 2 sẽ trừ học sinh vắng). */
+/**
+ * Báo cơm & bếp: the day's meal count (students minus báo nghỉ, split by menu), absences from
+ * điểm danh cuối buổi per lớp / phòng, the day's menu, and the Excel for the kitchen.
+ */
 export default function BoardingDayList() {
   const [date, setDate] = useState(todayVn());
   const data = useQuery(anyApi.boardingMeals.dayList, { date });
+  const setCutoff = useMutation(anyApi.boardingMeals.setMealCutoff);
+  const [cutoffDraft, setCutoffDraft] = useState('');
+  const [message, setMessage] = useState('');
+  const [showAll, setShowAll] = useState(false);
 
   return (
     <div className="bt-section">
       <div className="bt-toolbar">
         <div>
-          <h3>Danh sách ăn bán trú</h3>
-          <p className="bt-muted">Học sinh của các lớp bán trú bạn xem được, theo chế độ ăn của ngày đã chọn.</p>
+          <h3>Báo cơm &amp; tổng hợp cho bếp</h3>
+          <p className="bt-muted">
+            Tổng suất = học sinh bán trú trừ các em đã báo nghỉ.
+            {data ? ` Giờ chốt báo cơm: ${data.cutoff}${data.locked ? ' — đã chốt.' : '.'}` : ''}
+          </p>
         </div>
         <div className="bt-toolbar-actions">
           <label className="bt-inline-field">
@@ -86,11 +85,57 @@ export default function BoardingDayList() {
             {Object.entries(MENU_LABELS).map(([key, label]) => (
               <div key={key} className={`bt-stat bt-stat-${key}`}><span>{label}</span><strong>{data.totals[key]}</strong></div>
             ))}
+            <div className="bt-stat"><span>Báo nghỉ</span><strong>{data.totals.cancelled}</strong></div>
+            <div className={`bt-stat${data.totals.absent ? ' bt-stat-warn' : ''}`}><span>Vắng cuối buổi</span><strong>{data.totals.absent}</strong></div>
           </div>
-          <AllergyBanner items={data.rows} context={`ăn bán trú ngày ${formatVnDate(date)}`} />
-          {data.rows.length === 0 ? (
-            <div className="bt-empty">Không có học sinh bán trú nào trong ngày {formatVnDate(date)}.</div>
+
+          <AllergyBanner items={data.rows.filter((r) => !r.cancelled)} context={`ăn bán trú ngày ${formatVnDate(date)}`} />
+
+          <section className="bt-panel">
+            <h4>Thực đơn ngày {formatVnDate(date)}</h4>
+            {data.menu ? (
+              <dl className="bt-menu-kinds bt-menu-kinds-row">
+                {Object.entries(MENU_LABELS).map(([key, label]) => (
+                  <div key={key} className={`bt-menu-kind bt-menu-kind-${key}`}><dt>{label}</dt><dd>{data.menu[key] || '—'}</dd></div>
+                ))}
+                <div className="bt-menu-kind"><dt>Tráng miệng</dt><dd>{data.menu.dessert || '—'}</dd></div>
+              </dl>
+            ) : (
+              <p className="bt-muted">Chưa có thực đơn cho ngày này (tab Thực đơn).</p>
+            )}
+          </section>
+
+          {data.byClass.length ? (
+            <div className="bt-table-wrap">
+              <table className="bt-table">
+                <thead>
+                  <tr><th>Phòng</th><th>Lớp bán trú</th><th>Sĩ số</th><th>Báo nghỉ</th><th>Suất ăn</th><th>Chay</th><th>Vắng cuối buổi</th></tr>
+                </thead>
+                <tbody>
+                  {data.byClass.map((c) => (
+                    <tr key={c.classId} className={c.absent ? 'has-absent' : ''}>
+                      <td>{c.room || '—'}</td>
+                      <td>{c.className}{c.staff.length ? <small>{c.staff.join(', ')}</small> : null}</td>
+                      <td data-label="Sĩ số">{c.members}</td>
+                      <td data-label="Báo nghỉ">{c.cancelled}</td>
+                      <td data-label="Suất ăn"><b>{c.total}</b></td>
+                      <td data-label="Chay">{c.buddhist + c.catholic ? `${c.buddhist} Phật giáo · ${c.catholic} Công giáo` : '0'}</td>
+                      <td data-label="Vắng cuối buổi">{c.attendanceTaken ? <b>{c.absent}</b> : <span className="bt-muted">Chưa điểm danh</span>}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           ) : (
+            <div className="bt-empty">Không có lớp bán trú nào bạn xem được.</div>
+          )}
+
+          {data.rows.length ? (
+            <button type="button" className="bt-secondary bt-show-all" onClick={() => setShowAll((v) => !v)}>
+              {showAll ? 'Ẩn danh sách từng học sinh' : `Xem danh sách từng học sinh (${data.rows.length})`}
+            </button>
+          ) : null}
+          {showAll ? (
             <div className="bt-table-wrap">
               <table className="bt-table">
                 <thead>
@@ -98,7 +143,7 @@ export default function BoardingDayList() {
                 </thead>
                 <tbody>
                   {data.rows.map((r, i) => (
-                    <tr key={`${r.className}-${r.fullName}-${i}`} className={r.allergyNote ? 'has-allergy' : ''}>
+                    <tr key={`${r.className}-${r.fullName}-${i}`} className={`${r.allergyNote ? 'has-allergy' : ''}${r.cancelled ? ' is-cancelled' : ''}`}>
                       <td>{i + 1}</td>
                       <td>
                         <strong>{r.fullName}</strong>
@@ -107,13 +152,43 @@ export default function BoardingDayList() {
                       </td>
                       <td data-label="Lớp">{r.mainClass}</td>
                       <td data-label="Lớp bán trú">{r.className}<small>{r.room}</small></td>
-                      <td data-label="Suất"><span className={`bt-menu-chip bt-menu-${r.menu}`}>{MENU_LABELS[r.menu]}</span></td>
+                      <td data-label="Suất">
+                        {r.cancelled ? <span className="bt-menu-chip">Báo nghỉ</span> : <span className={`bt-menu-chip bt-menu-${r.menu}`}>{MENU_LABELS[r.menu]}</span>}
+                        {r.absent ? <span className="bt-menu-chip bt-chip-absent">Vắng cuối buổi</span> : null}
+                      </td>
                     </tr>
                   ))}
                 </tbody>
               </table>
             </div>
-          )}
+          ) : null}
+
+          {data.canManage ? (
+            <section className="bt-panel bt-cutoff">
+              <h4>Giờ chốt báo cơm</h4>
+              <p className="bt-muted">Sau giờ này, chỉ Quản lý bán trú sửa được báo cơm của ngày hôm đó.</p>
+              <div className="bt-inline-row">
+                <input type="time" aria-label="Giờ chốt" value={cutoffDraft || data.cutoff} onChange={(e) => setCutoffDraft(e.target.value)} />
+                <button
+                  type="button"
+                  className="bt-secondary"
+                  disabled={!cutoffDraft || cutoffDraft === data.cutoff}
+                  onClick={async () => {
+                    try {
+                      await setCutoff({ time: cutoffDraft });
+                      setMessage(`Đã đổi giờ chốt thành ${cutoffDraft}.`);
+                      setCutoffDraft('');
+                    } catch (err) {
+                      setMessage(messageFor(err));
+                    }
+                  }}
+                >
+                  Lưu giờ chốt
+                </button>
+              </div>
+              {message ? <p className="bt-muted" role="status">{message}</p> : null}
+            </section>
+          ) : null}
         </>
       )}
     </div>

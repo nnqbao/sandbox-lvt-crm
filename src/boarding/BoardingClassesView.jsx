@@ -16,6 +16,7 @@ const EMPTY_FORM = { name: '', room: '', gender: '', note: '' };
  */
 export default function BoardingClassesView({ schoolYearId, onSchoolYearChange }) {
   const data = useQuery(anyApi.boardingMeals.overview, schoolYearId ? { schoolYearId } : {});
+  const leavers = useQuery(anyApi.boardingMeals.recentLeavers);
   const createClass = useMutation(anyApi.boardingMeals.createClass);
   const updateClass = useMutation(anyApi.boardingMeals.updateClass);
   const removeClass = useMutation(anyApi.boardingMeals.removeClass);
@@ -111,6 +112,20 @@ export default function BoardingClassesView({ schoolYearId, onSchoolYearChange }
           ) : null}
         </div>
       </div>
+
+      {leavers?.length ? (
+        <section className="bt-panel bt-leavers" aria-label="Học sinh vừa rời lớp bán trú">
+          <h4>Học sinh vừa nghỉ học (14 ngày qua) — đã tự rời lớp bán trú</h4>
+          <ul>
+            {leavers.map((row) => (
+              <li key={row.memberId}>
+                <strong>{row.fullName}</strong> · {row.className}
+                {row.lastDay ? ` · ăn đến hết ${row.lastDay.split('-').reverse().join('/')}` : ''}
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
 
       {data.classes.length > 6 ? (
         <input
