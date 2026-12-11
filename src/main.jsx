@@ -507,7 +507,9 @@ function AppShell({ session }) {
               ? 'Toàn quyền hệ thống, bao gồm Thiết lập tối cao và quản lý tài khoản.'
               : isModerator
                 ? 'Toàn quyền nghiệp vụ và Quản trị hệ thống; không truy cập Thiết lập tối cao.'
-                : 'Quyền chức năng phụ thuộc nhóm quyền. Quên mật khẩu: liên hệ Administrator.'}
+                : user.role === 'nanny'
+                  ? 'Nghiệp vụ bán trú ở lớp được phân công. Quên mật khẩu: liên hệ Administrator.'
+                  : 'Quyền chức năng phụ thuộc nhóm quyền. Quên mật khẩu: liên hệ Administrator.'}
           </span>
         </div>
       </aside>
