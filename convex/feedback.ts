@@ -5,7 +5,7 @@
  * The bell is web-only (feedback:bell), never part of notifications:feed, so the Android app does not
  * turn new entries into phone notifications (owner: chuông only, no push).
  */
-import { v } from "convex/values";
+import { ConvexError, v } from "convex/values";
 import { getAuthUserId } from "@convex-dev/auth/server";
 import { mutation, query, type MutationCtx } from "./_generated/server";
 import { activePositionLevel, type DbCtx } from "./lib";
@@ -301,23 +301,37 @@ async function bump(ctx: MutationCtx, key: string, period: string, limit: number
 export const submit = mutation({
   args: { token: v.string(), rating: v.number(), text: v.optional(v.string()), browserKey: v.string() },
   handler: async (ctx, args) => {
-    if (!isFeedbackToken(args.token)) throw new Error(FEEDBACK_LINK_INVALID);
-    const link = await ctx.db.query("feedbackLinks").withIndex("by_token", (q) => q.eq("token", args.token)).first();
-    if (!link || !isFeedbackAudience(link.audience)) throw new Error(FEEDBACK_LINK_INVALID);
-    if (link.paused) throw new Error(FEEDBACK_PAUSED);
-    if (!isBrowserKey(args.browserKey)) throw new Error(FEEDBACK_INVALID);
-    const clean = cleanFeedback({ rating: args.rating, text: args.text });
-    const now = Date.now();
-    const day = vietnamDateFromUtcMs(now);
-    const hour = new Date(now).toISOString().slice(0, 13);
-    await bump(ctx, `l:${link.audience}`, hour, FEEDBACK_PER_LINK_PER_HOUR);
-    await bump(ctx, `b:${await sha256Hex(args.browserKey)}:${link.audience}`, day, FEEDBACK_PER_BROWSER_PER_DAY);
-    await ctx.db.insert("feedbackEntries", { audience: link.audience, rating: clean.rating, text: clean.text, createdAt: now, status: "new" });
-    // Housekeeping: counters older than 3 days are useless.
-    const stale = await ctx.db
-      .query("feedbackRate")
-      .withIndex("by_created", (q) => q.lt("createdAt", now - 3 * 24 * 3600 * 1000))
-      .take(20);
-    for (const row of stale) await ctx.db.delete(row._id);
+    try {
+      await submitEntry(ctx, args);
+    } catch (error) {
+      // The public page shows these codes; a plain Error message is hidden by the backend ("Server Error").
+      const code = error instanceof Error ? error.message : "";
+      if ([FEEDBACK_LINK_INVALID, FEEDBACK_PAUSED, FEEDBACK_INVALID, FEEDBACK_RATE_LIMITED].includes(code)) throw new ConvexError(code);
+      throw error;
+    }
   },
 });
+
+async function submitEntry(
+  ctx: MutationCtx,
+  args: { token: string; rating: number; text?: string; browserKey: string },
+) {
+  if (!isFeedbackToken(args.token)) throw new Error(FEEDBACK_LINK_INVALID);
+  const link = await ctx.db.query("feedbackLinks").withIndex("by_token", (q) => q.eq("token", args.token)).first();
+  if (!link || !isFeedbackAudience(link.audience)) throw new Error(FEEDBACK_LINK_INVALID);
+  if (link.paused) throw new Error(FEEDBACK_PAUSED);
+  if (!isBrowserKey(args.browserKey)) throw new Error(FEEDBACK_INVALID);
+  const clean = cleanFeedback({ rating: args.rating, text: args.text });
+  const now = Date.now();
+  const day = vietnamDateFromUtcMs(now);
+  const hour = new Date(now).toISOString().slice(0, 13);
+  await bump(ctx, `l:${link.audience}`, hour, FEEDBACK_PER_LINK_PER_HOUR);
+  await bump(ctx, `b:${await sha256Hex(args.browserKey)}:${link.audience}`, day, FEEDBACK_PER_BROWSER_PER_DAY);
+  await ctx.db.insert("feedbackEntries", { audience: link.audience, rating: clean.rating, text: clean.text, createdAt: now, status: "new" });
+  // Housekeeping: counters older than 3 days are useless.
+  const stale = await ctx.db
+    .query("feedbackRate")
+    .withIndex("by_created", (q) => q.lt("createdAt", now - 3 * 24 * 3600 * 1000))
+    .take(20);
+  for (const row of stale) await ctx.db.delete(row._id);
+}
