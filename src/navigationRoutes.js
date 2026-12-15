@@ -11,6 +11,8 @@ const MENU_PATHS = Object.freeze({
   'people-review': '/danh-gia-nhan-su',
   'staff-faults': '/ghi-nhan-loi',
   feedback: '/gop-y',
+  register: '/so-van-ban',
+  records: '/ho-so-cong-khai',
   profile: '/thong-tin-ca-nhan',
   'change-password': '/doi-mat-khau',
   devices: '/quan-ly-thiet-bi-dang-nhap',
@@ -44,6 +46,8 @@ const PRIMARY_MENUS = Object.freeze([
   ['boarding', 'Bán trú'],
   ['people-review', 'Đánh giá nhân sự'],
   ['staff-faults', 'Ghi nhận lỗi'],
+  ['register', 'Sổ văn bản'],
+  ['records', 'Hồ sơ công khai'],
   ['feedback', 'Góp ý'],
 ]);
 
@@ -70,11 +74,15 @@ const SUPREME_SETTINGS = Object.freeze([
  * - Bán trú has its own matrix row (`boarding`); groups saved before it existed
  *   inherit their Báo cáo level on the server (convex/lib.ts resolveUserMenuAccess).
  * @param {string} menuId
- * @param {{ canManageOperations?: boolean, menuAccess?: Record<string, string> | null, isNanny?: boolean, canSeeFeedback?: boolean }} [options]
+ * @param {{ canManageOperations?: boolean, menuAccess?: Record<string, string> | null, isNanny?: boolean, canSeeFeedback?: boolean, canReadRegister?: boolean, canReadRecords?: boolean }} [options]
  */
-export function isPrimaryMenuVisible(menuId, { canManageOperations = false, menuAccess = {}, isNanny = false, canSeeFeedback = false } = {}) {
+export function isPrimaryMenuVisible(menuId, { canManageOperations = false, menuAccess = {}, isNanny = false, canSeeFeedback = false, canReadRegister = false, canReadRecords = false } = {}) {
   // Góp ý: Ban giám hiệu 4–5★ and Administrator only (never by role alone: moderators do not see it).
   if (menuId === 'feedback') return Boolean(canSeeFeedback);
+  // Sổ văn bản: văn thư (admin/mod) and Ban giám hiệu 4–5★ only (owner 2026-12-16).
+  if (menuId === 'register') return Boolean(canReadRegister);
+  // Hồ sơ công khai: every active staff member except Bảo mẫu (owner 2026-12-16).
+  if (menuId === 'records') return Boolean(canReadRecords);
   if (canManageOperations) return true;
   if (menuId === 'chat') return true;
   // Công việc (at least Việc của tôi) shows to every staff member; Bảo mẫu only use Bán trú (owner 2026-12-11).
@@ -276,6 +284,8 @@ const GUIDE_ANCHORS = Object.freeze({
   'people-review': 'menu-danh-gia-nhan-su',
   'staff-faults': 'ln-ghi-nhan-loi',
   feedback: 'gy-gop-y',
+  register: 'vb-so-van-ban',
+  records: 'hs-ho-so-cong-khai',
   profile: 'tai-khoan-ca-nhan',
   settings: 'tai-khoan-ca-nhan',
   'change-password': 'doi-mat-khau',
