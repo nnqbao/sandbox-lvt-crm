@@ -265,8 +265,8 @@ export function pathnameForReportSection(reportSection) {
 
 // ---------------------------------------------------------------- in-app guide
 
-/** Static guide built by `npm run guide:build` (public/huong-dan-su-dung.html). */
-export const GUIDE_PATH = '/huong-dan-su-dung.html';
+/** Help pages built by `npm run guide:build`: one page per topic (the combined guide is retired). */
+export const GUIDE_PAGE_DIR = '/huong-dan/bai';
 
 /**
  * Menu id -> topic id in docs/guide/outline.json, shown by the "?" button.
@@ -305,17 +305,16 @@ const GUIDE_ANCHORS = Object.freeze({
   'design-library': 'menu-thiet-lap',
 });
 
+/** Topics that have their own help page (public/huong-dan/bai/<id>.html, built by npm run guide:build). */
+export const GUIDE_TOPIC_IDS = Object.freeze([...new Set(Object.values(GUIDE_ANCHORS))]);
+
 export function guideAnchorForMenu(menuId) {
   return GUIDE_ANCHORS[menuId] || '';
 }
 
-/** Compact guide (no hero, sidebar or search) showing only that topic. */
+/** The help page of one topic, shown in the "?" panel. */
 export function guideEmbedUrl(anchor) {
-  return `${GUIDE_PATH}?embed=1${anchor ? `#${anchor}` : ''}`;
-}
-
-export function guideFullUrl(anchor) {
-  return `${GUIDE_PATH}${anchor ? `#${anchor}` : ''}`;
+  return `${GUIDE_PAGE_DIR}/${anchor}.html`;
 }
 
 /** Plain menu name for labels ("Hướng dẫn: Bán trú"). */
