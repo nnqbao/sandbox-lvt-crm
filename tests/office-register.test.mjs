@@ -144,11 +144,11 @@ test('Hồ sơ công khai: văn thư write, every staff member reads, never Bả
 
 test('private files: register / records go through the staged gateway upload and authorized download', () => {
   const http = read('convex/fileHttp.ts');
-  assert.match(http, /purpose === "register" \? api\.officeRegister : purpose === "records" \? api\.publicRecords/);
+  assert.match(http, /purpose === "register"\s*\? api\.officeRegister\s*: purpose === "records"\s*\? api\.publicRecords/);
   assert.match(http, /api\.officeRegister\.authorizeFileDownload/);
   assert.match(http, /api\.publicRecords\.authorizeFileDownload/);
   const gateway = read('scripts/serve-production.mjs');
-  assert.match(gateway, /\['people-review', 'register', 'records'\]\.includes\(requestedPurpose\)/);
+  assert.match(gateway, /\['people-review', 'register', 'records', 'boarding-eval'\]\.includes\(requestedPurpose\)/);
   assert.match(gateway, /anyApi\.officeRegister\.authorizeFileUpload/);
   // Extraction keeps the bytes in memory (stdin/stdout only).
   const extract = read('scripts/lib/document-extract.mjs');

@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { useMutation, useQuery } from 'convex/react';
+import { useConvex, useQuery } from 'convex/react';
+import { exportMonthReport } from './boardingMonthExcel.js';
 import { anyApi } from 'convex/server';
 import * as XLSX from 'xlsx';
 import { messageFor } from '../lib/appErrorMessage';
@@ -53,6 +54,24 @@ export default function BoardingDayList() {
   const [date, setDate] = useState(todayVn());
   const data = useQuery(anyApi.boardingMeals.dayList, { date });
   const [showAll, setShowAll] = useState(false);
+  const convex = useConvex();
+  const [month, setMonth] = useState(todayVn().slice(0, 7));
+  const [monthBusy, setMonthBusy] = useState(false);
+  const [monthError, setMonthError] = useState('');
+  // Excel theo tháng (góp ý tập huấn 2026-12-21): fetched once on click, not kept subscribed.
+  const exportMonth = async () => {
+    setMonthBusy(true);
+    setMonthError('');
+    try {
+      const report = await convex.query(anyApi.boardingMeals.monthReport, { month });
+      if (!report.rows.length) setMonthError('Tháng này chưa có học sinh bán trú.');
+      else exportMonthReport(report);
+    } catch (err) {
+      setMonthError(messageFor(err));
+    } finally {
+      setMonthBusy(false);
+    }
+  };
 
   return (
     <div className="bt-section">
@@ -70,10 +89,18 @@ export default function BoardingDayList() {
             <input type="date" value={date} onChange={(e) => setDate(e.target.value || todayVn())} />
           </label>
           <button type="button" className="bt-primary" disabled={!data || !data.rows.length} onClick={() => exportDayList(data)}>
-            Xuất Excel
+            Xuất Excel ngày
+          </button>
+          <label className="bt-inline-field">
+            Tháng
+            <input type="month" value={month} onChange={(e) => setMonth(e.target.value || todayVn().slice(0, 7))} />
+          </label>
+          <button type="button" className="bt-secondary" disabled={monthBusy} onClick={() => { void exportMonth(); }}>
+            {monthBusy ? 'Đang xuất…' : 'Xuất Excel tháng'}
           </button>
         </div>
       </div>
+      {monthError ? <p className="bt-error" role="alert">{monthError}</p> : null}
       {data === undefined ? (
         <p className="bt-muted">Đang tải…</p>
       ) : (

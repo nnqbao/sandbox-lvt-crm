@@ -269,6 +269,11 @@ export default defineSchema({
     count: v.number(),
     date: v.string(),
     note: v.optional(v.string()),
+    /** Hình minh chứng (optional, góp ý tập huấn 2026-12-21): private `cvx_` object, purpose "boarding-eval". */
+    driveFileId: v.optional(v.string()),
+    fileName: v.optional(v.string()),
+    fileSize: v.optional(v.number()),
+    driveChecksum: v.optional(v.string()),
     active: v.boolean(),
     createdBy: v.string(),
     removedBy: v.optional(v.string()),

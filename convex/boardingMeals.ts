@@ -1251,3 +1251,160 @@ export async function leaveBoardingOnWithdraw(
     });
   }
 }
+
+/* ------------------------- góp ý tập huấn 2026-12-21: theo tháng ------------------------- */
+
+const MONTH_RE = /^\d{4}-(0[1-9]|1[0-2])$/;
+
+function monthBounds(month: string) {
+  if (!MONTH_RE.test(month)) throw new Error(BOARDING_DATE_INVALID);
+  const [y, m] = month.split("-").map(Number);
+  const last = new Date(Date.UTC(y, m, 0)).getUTCDate();
+  return { first: `${month}-01`, last: `${month}-${String(last).padStart(2, "0")}` };
+}
+
+/** Lớp bán trú labelled by its giáo viên phụ trách's full names (else its own name). */
+async function teacherLabels(ctx: DbCtx, classes: any[]) {
+  const staffRows = (
+    await Promise.all(classes.map((row) => ctx.db.query("boardingClassStaff").withIndex("by_class", (q) => q.eq("classId", String(row._id))).collect()))
+  ).flat();
+  const people = await staffPeople(ctx, staffRows.map((row) => String(row.userId)));
+  const out = new Map<string, string>();
+  for (const row of classes) {
+    const names = staffRows
+      .filter((staff) => String(staff.classId) === String(row._id) && people.get(String(staff.userId))?.kind === "teacher")
+      .map((staff) => people.get(String(staff.userId))?.name || "")
+      .filter(Boolean);
+    out.set(String(row._id), names.join(" – ") || row.name);
+  }
+  return out;
+}
+
+/**
+ * Excel tháng: every student who ate bán trú in the month, with how many days they were báo nghỉ
+ * (không ăn) and vắng at điểm danh cuối buổi, and which days. Same class scope as Báo cơm.
+ */
+export const monthReport = query({
+  args: { month: v.string() },
+  handler: async (ctx, args) => {
+    const actor = await boardingActorOrThrow(ctx);
+    const { first, last } = monthBounds(args.month);
+    const years = await ctx.db.query("schoolYears").collect();
+    const year = pickSchoolYearForDate(years, first) || pickSchoolYearForDate(years, last);
+    if (!year) return { month: args.month, rows: [], classes: [] };
+    const yearId = String(year._id);
+    const classes = (
+      await ctx.db.query("boardingClasses").withIndex("by_year_active", (q) => q.eq("schoolYearId", yearId).eq("active", true)).collect()
+    ).filter((row) => canWorkOnClass(actor.role, actor.assignedClassIds, String(row._id)));
+    const classIds = new Set(classes.map((row) => String(row._id)));
+    const members = (
+      await ctx.db.query("boardingMembers").withIndex("by_year_active", (q) => q.eq("schoolYearId", yearId)).collect()
+    ).filter(
+      (m) =>
+        classIds.has(String(m.classId)) &&
+        (m.active || (m.endDate ? m.endDate >= first : false)) &&
+        (m.createdAt ? vietnamDateFromUtcMs(m.createdAt) <= last : true),
+    );
+    const days = (
+      await ctx.db.query("boardingClassDays").withIndex("by_year_date", (q) => q.eq("schoolYearId", yearId).gte("date", first).lte("date", last)).collect()
+    ).filter((row) => classIds.has(String(row.classId)));
+    const labels = await teacherLabels(ctx, classes);
+    const mainClass = await mainClassNames(ctx, yearId, members.map((m) => String(m.studentId)));
+    const classById = new Map(classes.map((row) => [String(row._id), row]));
+    const rows: any[] = [];
+    for (const member of members) {
+      const sid = ctx.db.normalizeId("students", String(member.studentId));
+      const student = sid ? await ctx.db.get(sid) : null;
+      if (!student) continue;
+      const mine = days.filter((d) => String(d.classId) === String(member.classId));
+      const cancelledDays = mine.filter((d) => d.cancelledStudentIds.includes(String(member.studentId))).map((d) => d.date).sort();
+      const absentDays = mine.filter((d) => d.absentStudentIds.includes(String(member.studentId))).map((d) => d.date).sort();
+      const boardingClass = classById.get(String(member.classId))!;
+      rows.push({
+        classId: String(member.classId),
+        classLabel: labels.get(String(member.classId)) || boardingClass.name,
+        room: boardingClass.room || "",
+        fullName: (student as any).fullName,
+        mainClass: mainClass.get(String(member.studentId)) || "",
+        diet: member.diet,
+        allergyNote: member.allergyNote || "",
+        cancelledDays,
+        absentDays,
+        leftOn: member.endDate || "",
+      });
+    }
+    rows.sort((a, b) => a.classLabel.localeCompare(b.classLabel, "vi") || a.mainClass.localeCompare(b.mainClass, "vi", { numeric: true }) || a.fullName.localeCompare(b.fullName, "vi"));
+    return {
+      month: args.month,
+      rows,
+      classes: classes
+        .map((row) => {
+          const mine = days.filter((d) => String(d.classId) === String(row._id));
+          return {
+            classLabel: labels.get(String(row._id)) || row.name,
+            room: row.room || "",
+            members: rows.filter((r) => r.classId === String(row._id)).length,
+            attendanceDays: mine.filter((d) => d.attendanceAt).length,
+            absences: mine.reduce((n, d) => n + d.absentStudentIds.length, 0),
+            cancellations: mine.reduce((n, d) => n + d.cancelledStudentIds.length, 0),
+          };
+        })
+        .sort((a, b) => a.classLabel.localeCompare(b.classLabel, "vi")),
+    };
+  },
+});
+
+/** Thực đơn of a whole month (everyone with a Bán trú role reads it). */
+export const menuMonth = query({
+  args: { month: v.string() },
+  handler: async (ctx, args) => {
+    const actor = await boardingActorOrThrow(ctx);
+    const { first, last } = monthBounds(args.month);
+    const rows = await ctx.db.query("boardingMenus").withIndex("by_date", (q) => q.gte("date", first).lte("date", last)).collect();
+    const byDate = new Map(rows.map((row) => [row.date, row]));
+    const days = [];
+    for (let date = first; date <= last; date = addDays(date, 1)) {
+      const row = byDate.get(date);
+      days.push({ date, normal: row?.normal || "", buddhist: row?.buddhist || "", catholic: row?.catholic || "", dessert: row?.dessert || "" });
+    }
+    return { month: args.month, days, canEdit: actor.role === "manager" };
+  },
+});
+
+/**
+ * Import thực đơn from the VSC Excel template (parsed in the browser: one row per day). Quản lý only;
+ * a day in the file replaces that day's menu, days not in the file stay as they are.
+ */
+export const importMenus = mutation({
+  args: {
+    rows: v.array(
+      v.object({ date: v.string(), normal: v.string(), buddhist: v.string(), catholic: v.string(), dessert: v.string() }),
+    ),
+  },
+  handler: async (ctx, args) => {
+    const actor = await boardingActorOrThrow(ctx);
+    assertManager(actor);
+    if (!args.rows.length || args.rows.length > 93) throw new Error(BOARDING_DATE_INVALID);
+    const seen = new Set<string>();
+    for (const row of args.rows) {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(row.date) || seen.has(row.date)) throw new Error(BOARDING_DATE_INVALID);
+      seen.add(row.date);
+    }
+    const now = Date.now();
+    for (const row of args.rows) {
+      const patch = {
+        normal: cleanMenuText(row.normal),
+        buddhist: cleanMenuText(row.buddhist),
+        catholic: cleanMenuText(row.catholic),
+        dessert: cleanMenuText(row.dessert),
+        updatedBy: actor.userId,
+        updatedAt: now,
+      };
+      const existing = await ctx.db.query("boardingMenus").withIndex("by_date", (q) => q.eq("date", row.date)).first();
+      if (existing) await ctx.db.patch(existing._id, patch);
+      else await ctx.db.insert("boardingMenus", { date: row.date, ...patch });
+    }
+    await writeAudit(ctx, { actorUserId: actor.userId, action: "boarding.menus_imported", details: JSON.stringify({ days: args.rows.length }) });
+    return { saved: args.rows.length };
+  },
+});

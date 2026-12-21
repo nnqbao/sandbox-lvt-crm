@@ -211,11 +211,43 @@ test('đợt 2 server guards: menu is Quản lý only; báo cơm / điểm danh 
   assert.match(body('saveAttendance'), /canTakeAttendance\(actor\.role[\s\S]*BOARDING_ATTENDANCE_LOCKED/);
   // Nghỉ học in Lớp học ends bán trú and tells the people in charge, without the child's name on lock screens.
   assert.match(read('convex/homeroomClasses.ts'), /await leaveBoardingOnWithdraw\(ctx, \{/);
-  const leave = src.slice(src.indexOf('export async function leaveBoardingOnWithdraw'));
+  const leaveStart = src.indexOf('export async function leaveBoardingOnWithdraw');
+  const leave = src.slice(leaveStart, src.indexOf('\nexport ', leaveStart + 10));
   assert.match(leave, /internal\.pushActions\.sendToUsers/);
   assert.doesNotMatch(leave.slice(leave.indexOf('sendToUsers')), /fullName/);
   const bell = src.slice(src.indexOf('export async function boardingNotificationItems'), src.indexOf('export async function leaveBoardingOnWithdraw'));
   assert.doesNotMatch(bell.slice(bell.indexOf('rows.map')), /fullName/, 'bell text never carries the name');
   assert.match(read('convex/notifications.ts'), /boardingNotificationItems\(ctx, user, menuAccess\.boarding\)/);
   assert.match(read('src/notifications/useNotificationFocus.js'), /if \(item\?\.kind === 'boarding'\) return 'boarding';/);
+});
+
+test('góp ý tập huấn 2026-12-21: Đánh giá covers giáo viên phụ trách; violations take an optional private photo', () => {
+  const evalSrc = read('convex/boardingEval.ts');
+  assert.match(evalSrc, /return isNannyRole\(user\.role\) \|\| \(await assignedStaffIds\(ctx, yearId\)\)\.has\(String\(user\._id\)\)/);
+  assert.match(evalSrc, /if \(!target \|\| !\(await isEvalTarget\(ctx, target, String\(year\._id\)\)\)\) throw new Error\(BOARDING_EVAL_INVALID\)/);
+  assert.match(evalSrc, /commitDriveUploadStage\(ctx, \{ cleanupToken: args\.cleanupToken, driveFileId: args\.driveFileId \}, actorId, "boarding-eval"\)/);
+  assert.match(evalSrc, /const PHOTO_EXTENSIONS = \/\\\.\(jpe\?g\|png\)\$\/i;/);
+  for (const fn of ['authorizeFileUpload', 'authorizeFileDownload']) assert.match(evalSrc, new RegExp(`export const ${fn} = query`));
+  for (const fn of ['registerDriveUpload', 'claimStagedUploadCleanup', 'finalizeStagedUpload', 'completeStagedUploadCleanup', 'releaseStagedUploadCleanup']) {
+    assert.match(evalSrc, new RegExp(`export const ${fn} = mutation`));
+  }
+  assert.match(read('convex/fileHttp.ts'), /api\.boardingEval\.authorizeFileDownload/);
+  assert.match(read('scripts/serve-production.mjs'), /\/api\\\/boarding-eval\\\/files\\\//);
+  // Excel báo cơm: no Phụ trách column; lớp named after giáo viên phụ trách.
+  const day = read('src/boarding/BoardingDayList.jsx');
+  assert.doesNotMatch(day, /'Phụ trách'/);
+  assert.match(day, /c\.classLabel \|\| c\.className/);
+});
+
+test('góp ý tập huấn 2026-12-21: Excel tháng with per-student absences, thực đơn tháng and Excel import (Quản lý only)', () => {
+  const src = read('convex/boardingMeals.ts');
+  assert.match(src, /export const monthReport = query/);
+  assert.match(src, /export const menuMonth = query/);
+  const importFn = src.slice(src.indexOf('export const importMenus = mutation'));
+  assert.match(importFn, /assertManager\(actor\);/);
+  assert.match(importFn, /cleanMenuText\(row\.normal\)/);
+  const excel = read('src/boarding/boardingMonthExcel.js');
+  assert.match(excel, /'Số buổi vắng cuối buổi'/);
+  assert.match(excel, /export async function parseMenuWorkbook/);
+  assert.match(read('src/boarding/BoardingMenuView.jsx'), /Tải file mẫu/);
 });

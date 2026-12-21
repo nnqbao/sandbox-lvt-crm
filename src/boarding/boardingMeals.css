@@ -290,3 +290,17 @@
 .bt-guide summary { color: var(--lvt-navy); font-weight: 700; cursor: pointer; }
 .bt-guide details p { margin-top: 6px; }
 .bt-title-row { display: flex; align-items: center; gap: 10px; }
+.bt-staff-kind { display: inline-block; margin-left: 6px; padding: 1px 8px; border-radius: 999px; background: var(--lvt-info-bg); color: var(--lvt-blue); font-size: 12px; font-weight: 700; vertical-align: middle; }
+.bt-staff-kind.is-nanny { background: var(--lvt-success-bg); color: var(--lvt-success-text); }
+.bt-link-button { justify-self: start; padding: 2px 0; border: 0; background: none; color: var(--lvt-teal-text); font: inherit; font-size: 13px; font-weight: 700; text-decoration: underline; cursor: pointer; }
+
+/* Thực đơn tuần / tháng + import (góp ý tập huấn 2026-12-21). */
+.bt-mode-switch { display: inline-flex; gap: 2px; padding: 3px; border: 1px solid var(--lvt-line); border-radius: 10px; background: var(--lvt-surface-muted); }
+.bt-mode-switch button { min-height: 34px; padding: 4px 14px; border: 0; border-radius: 8px; background: transparent; color: var(--lvt-ink-soft); font: inherit; font-size: 14px; font-weight: 700; cursor: pointer; }
+.bt-mode-switch button.is-active { background: var(--lvt-paper); color: var(--lvt-navy); box-shadow: 0 1px 3px rgba(20, 53, 95, .14); }
+.bt-file-button { position: relative; display: inline-flex; align-items: center; cursor: pointer; }
+.bt-file-button input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+.bt-menu-month td { vertical-align: top; }
+.bt-menu-month td small { display: block; color: var(--lvt-muted); font-size: 12px; }
+.bt-menu-month .bt-menu-cell { white-space: pre-line; }
+.bt-menu-month tr.is-today td { background: var(--lvt-success-bg); }

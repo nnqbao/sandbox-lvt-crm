@@ -269,7 +269,7 @@ async function uploadPrivateFile(request, response) {
 
   const client = await authorizedClient(request);
   const requestedPurpose = String(request.headers['x-lvt-upload-purpose'] || '').trim();
-  const purpose = ['people-review', 'register', 'records'].includes(requestedPurpose) ? requestedPurpose : 'work';
+  const purpose = ['people-review', 'register', 'records', 'boarding-eval'].includes(requestedPurpose) ? requestedPurpose : 'work';
   const actor = await authorizeUpload(client, purpose);
 
   const temporaryDirectory = await mkdtemp(path.join(tmpdir(), 'lvt-file-upload-'));
@@ -447,6 +447,16 @@ async function downloadRecordFile(request, response, recordId) {
   await serveAuthorizedDriveFile(request, response, file, `records:${recordId}`, {
     purpose: 'records',
     recordId,
+  });
+}
+
+/** Đánh giá bán trú: hình minh chứng of a violation (people who can read the evaluations). */
+async function downloadBoardingEvalFile(request, response, eventId) {
+  const client = await authorizedClient(request);
+  const file = await client.query(anyApi.boardingEval.authorizeFileDownload, { eventId });
+  await serveAuthorizedDriveFile(request, response, file, `boarding-eval:${eventId}`, {
+    purpose: 'boarding-eval',
+    eventId,
   });
 }
 
@@ -693,6 +703,13 @@ const server = createServer(async (request, response) => {
       : null;
     if (recordDownload) {
       await downloadRecordFile(request, response, recordDownload[1]);
+      return;
+    }
+    const boardingEvalDownload = request.method === 'GET'
+      ? new URL(request.url || '/', 'http://localhost').pathname.match(/^\/api\/boarding-eval\/files\/([a-z0-9]{10,64})$/)
+      : null;
+    if (boardingEvalDownload) {
+      await downloadBoardingEvalFile(request, response, boardingEvalDownload[1]);
       return;
     }
 

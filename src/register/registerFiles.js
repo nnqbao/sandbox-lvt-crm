@@ -68,6 +68,11 @@ export async function openRecordFile(fetchAccessToken, recordId, fileName) {
   await openPrivateFile(fetchAccessToken, `/api/records/files/${encodeURIComponent(recordId)}`, fileName);
 }
 
+/** Đánh giá bán trú: hình minh chứng of a violation. */
+export async function openBoardingEvalPhoto(fetchAccessToken, eventId, fileName) {
+  await openPrivateFile(fetchAccessToken, `/api/boarding-eval/files/${encodeURIComponent(eventId)}`, fileName);
+}
+
 async function openPrivateFile(fetchAccessToken, path, fileName) {
   const response = await fetch(path, {
     headers: { Authorization: `Bearer ${await bearer(fetchAccessToken)}` },
