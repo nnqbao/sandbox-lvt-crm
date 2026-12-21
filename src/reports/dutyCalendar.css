@@ -115,6 +115,11 @@
   gap: 0;
 }
 
+/* No Nhân sự column at all (not Xem tối cao): the calendar takes the whole row. */
+.report-workspace.no-people {
+  grid-template-columns: minmax(0, 1fr);
+}
+
 
 .report-workspace.people-collapsed .report-people-panel {
   min-width: 0;

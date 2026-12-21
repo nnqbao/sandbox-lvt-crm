@@ -531,6 +531,17 @@ export const dayList = query({
       )
     ).flat();
     const staffNames = await userNames(ctx, staffRows.map((row) => String(row.userId)));
+    const staffKinds = await staffPeople(ctx, staffRows.map((row) => String(row.userId)));
+    // Báo cơm Excel (góp ý tập huấn 2026-12-21): a lớp is named by its giáo viên phụ trách's full name;
+    // a lớp nobody is assigned to keeps its own name.
+    const teacherLabel = (classId: string, fallback: string) =>
+      staffRows
+        .filter((staff) => String(staff.classId) === classId && staffKinds.get(String(staff.userId))?.kind === "teacher")
+        .map((staff) => staffKinds.get(String(staff.userId))?.name || "")
+        .filter(Boolean)
+        .join(" – ") || fallback;
+    const labelByName = new Map(classes.map((row) => [row.name, teacherLabel(String(row._id), row.name)]));
+    for (const row of rows) (row as any).classLabel = labelByName.get(row.className) || row.className;
     const byClass = classes
       .map((row) => {
         const list = rows.filter((r) => r.className === row.name);
@@ -539,6 +550,7 @@ export const dayList = query({
         return {
           classId: String(row._id),
           className: row.name,
+          classLabel: labelByName.get(row.name) || row.name,
           room: row.room || "",
           staff: staffRows
             .filter((staff) => String(staff.classId) === String(row._id))

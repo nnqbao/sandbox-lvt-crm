@@ -2162,6 +2162,45 @@ function DepartmentManagement() {
   );
 }
 
+/** Trưởng phòng (một người) và Phó phòng (nhiều người), chọn trong thành viên của phòng ban. */
+function UnitLeaders({ unit, members, pending, onSave }) {
+  const head = String(unit.headUserId || '');
+  const deputies = (unit.deputyUserIds || []).map(String);
+  if (!members.length) return <p className="muted unit-leaders-empty">Thêm thành viên trước để chọn trưởng / phó phòng.</p>;
+  const sorted = [...members].sort((a, b) => String(a.name || '').localeCompare(String(b.name || ''), 'vi'));
+  return (
+    <div className="unit-leaders">
+      <label>
+        Trưởng phòng
+        <select value={head} disabled={Boolean(pending)} onChange={(e) => onSave(e.target.value, deputies.filter((id) => id !== e.target.value))}>
+          <option value="">Chưa chọn</option>
+          {sorted.map((u) => <option key={u._id} value={String(u._id)}>{u.name || u.email}</option>)}
+        </select>
+      </label>
+      <fieldset>
+        <legend>Phó phòng</legend>
+        <div className="unit-deputy-list">
+          {sorted.filter((u) => String(u._id) !== head).map((u) => {
+            const id = String(u._id);
+            const on = deputies.includes(id);
+            return (
+              <label key={id} className={on ? 'is-on' : undefined}>
+                <input
+                  type="checkbox"
+                  checked={on}
+                  disabled={Boolean(pending)}
+                  onChange={() => onSave(head, on ? deputies.filter((x) => x !== id) : [...deputies, id])}
+                />
+                {u.name || u.email}
+              </label>
+            );
+          })}
+        </div>
+      </fieldset>
+    </div>
+  );
+}
+
 function UnitManagement() {
   const data = useQuery(anyApi.units.list);
   const create = useMutation(anyApi.units.create);
@@ -2169,6 +2208,7 @@ function UnitManagement() {
   const remove = useMutation(anyApi.units.remove);
   const addMember = useMutation(anyApi.units.addMember);
   const removeMember = useMutation(anyApi.units.removeMember);
+  const setLeaders = useMutation(anyApi.units.setLeaders);
   const [form, setForm] = useState({ name: '', code: '' });
   const [editing, setEditing] = useState(null);
   const [expanded, setExpanded] = useState(null);
@@ -2266,6 +2306,13 @@ function UnitManagement() {
                   </button>
                 </div>
               </div>
+              <UnitLeaders
+                unit={item}
+                members={users.filter((u) => memberIds.has(String(u._id)))}
+                pending={pending}
+                onSave={(headUserId, deputyUserIds) =>
+                  run(`leaders-${item._id}`, () => setLeaders({ unitId: item._id, headUserId: headUserId || undefined, deputyUserIds }), 'Đã cập nhật trưởng / phó phòng.')}
+              />
               {expanded === item._id && (
                 <AssignUserPanel
                   users={users}

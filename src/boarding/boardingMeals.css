@@ -116,7 +116,13 @@
   color: var(--lvt-danger-text);
   background: var(--lvt-danger-bg);
 }
-.bt-allergy-banner h4 { margin: 0 0 8px; color: var(--lvt-coral-strong); font-size: 16px; font-weight: 800; letter-spacing: .02em; }
+.bt-allergy-banner > summary { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; cursor: pointer; list-style: none; }
+.bt-allergy-banner > summary::-webkit-details-marker { display: none; }
+.bt-allergy-chevron { display: inline-block; color: var(--lvt-coral-strong); font-size: 22px; font-weight: 800; line-height: 1; transition: transform .18s ease; }
+.bt-allergy-banner[open] .bt-allergy-chevron { transform: rotate(90deg); }
+.bt-allergy-banner[open] > summary { margin-bottom: 8px; }
+.bt-allergy-toggle-hint { color: var(--lvt-danger-text); font-size: 12px; }
+.bt-allergy-banner h4 { margin: 0; color: var(--lvt-coral-strong); font-size: 16px; font-weight: 800; letter-spacing: .02em; }
 .bt-allergy-banner ul { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 6px 18px; margin: 0; padding: 0; list-style: none; font-size: 14px; }
 .bt-allergy-banner strong { color: var(--lvt-ink); }
 .bt-allergy-banner small { color: var(--lvt-ink-soft); font-size: 12px; }

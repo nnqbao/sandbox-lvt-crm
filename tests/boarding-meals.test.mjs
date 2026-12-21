@@ -170,11 +170,11 @@ import {
 
 test('báo cơm closes at the cut-off (9:00) for Nghiệp vụ; Quản lý can always correct', () => {
   const today = '2026-12-11';
-  assert.equal(mealEditState('staff', today, today, '08:59', '09:00'), 'open');
-  assert.equal(mealEditState('staff', today, today, '09:00', '09:00'), 'locked');
-  assert.equal(mealEditState('staff', '2026-12-12', today, '15:00', '09:00'), 'open', 'future days stay open');
-  assert.equal(mealEditState('staff', '2026-12-10', today, '07:00', '09:00'), 'past');
+  // Góp ý tập huấn 2026-12-21: chốt ăn / không ăn is Quản lý only, at any time.
+  assert.equal(mealEditState('staff', today, today, '08:59', '09:00'), 'manager_only');
+  assert.equal(mealEditState('staff', '2026-12-12', today, '07:00', '09:00'), 'manager_only');
   assert.equal(mealEditState('manager', today, today, '13:00', '09:00'), 'open');
+  assert.equal(mealEditState(null, today, today, '07:00', '09:00'), 'manager_only');
   assert.equal(mealEditState('manager', '2026-12-01', today, '13:00', '09:00'), 'open');
   assert.equal(cleanCutoff('9:30'), '09:30');
   assert.throws(() => cleanCutoff('25:00'), /BOARDING_CUTOFF_INVALID/);

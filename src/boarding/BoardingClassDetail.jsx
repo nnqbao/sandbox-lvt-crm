@@ -476,10 +476,8 @@ function MealReport({ data, classId, date, onToast }) {
     <section className="bt-panel">
       <p className={open ? 'bt-muted' : 'bt-lock'}>
         {data.day.mealState === 'open'
-          ? `Báo nghỉ trước ${data.day.cutoff} ngày ${formatVnDate(date)}. Em nào nghỉ thì bấm “Nghỉ” — suất ăn của em đó được trừ ra.`
-          : data.day.mealState === 'past'
-            ? 'Ngày đã qua — chỉ xem. Quản lý bán trú sửa được nếu cần.'
-            : `Đã quá giờ chốt ${data.day.cutoff}. Chỉ Quản lý bán trú sửa được.`}
+          ? `Ngày ${formatVnDate(date)}: em nào không ăn thì bấm “Nghỉ” — suất ăn của em đó được trừ ra.`
+          : 'Chỉ Quản lý bán trú chốt ăn / không ăn. Bạn xem được danh sách, điểm danh cuối buổi vẫn làm như cũ.'}
       </p>
       <p className="bt-report-total">
         Ăn <b>{eating.length}</b> / {data.members.length} · Báo nghỉ <b>{cancelled.size}</b>

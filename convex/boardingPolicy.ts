@@ -201,18 +201,18 @@ export const BOARDING_ATTENDANCE_LOCKED = "BOARDING_ATTENDANCE_LOCKED";
 export const BOARDING_CUTOFF_INVALID = "BOARDING_CUTOFF_INVALID";
 export const BOARDING_MENU_TOO_LONG = "BOARDING_MENU_TOO_LONG";
 
-/** Báo cơm (cancel a meal) — owner rule 9: after the day's cut-off only Quản lý may change it. */
+/**
+ * Báo cơm (chốt ăn / không ăn): only Quản lý bán trú (góp ý tập huấn 2026-12-21, replaces the
+ * 09:00 cut-off for Nghiệp vụ). Nghiệp vụ bán trú only read it ("manager_only").
+ */
 export function mealEditState(
   role: BoardingRole | null,
-  date: string,
-  today: string,
-  nowTime: string,
-  cutoff: string,
-): "open" | "locked" | "past" {
-  if (role === "manager") return "open";
-  if (date < today) return "past";
-  if (date === today && nowTime >= cutoff) return "locked";
-  return "open";
+  _date: string,
+  _today: string,
+  _nowTime: string,
+  _cutoff: string,
+): "open" | "manager_only" {
+  return role === "manager" ? "open" : "manager_only";
 }
 
 /** Điểm danh cuối buổi: never ahead of time; Nghiệp vụ only today, Quản lý also earlier days. */

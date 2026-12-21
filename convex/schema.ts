@@ -94,6 +94,9 @@ export default defineSchema({
     name: v.string(),
     code: v.string(),
     active: v.boolean(),
+    /** Trưởng phòng / Phó phòng (góp ý tập huấn 2026-12-21): labels only, always current members. */
+    headUserId: v.optional(v.string()),
+    deputyUserIds: v.optional(v.array(v.string())),
     ...timestamps,
   }).index("by_code", ["code"]),
   unitMembers: defineTable({

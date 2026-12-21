@@ -125,6 +125,7 @@ export function messageFor(error) {
     INVALID_UNIT: 'Phòng ban không hợp lệ hoặc đã ngưng sử dụng.',
     UNIT_NAME_TAKEN: 'Đã có phòng ban trùng tên, vui lòng đặt tên khác.',
     UNIT_NOT_FOUND: 'Không tìm thấy phòng ban.',
+    UNIT_LEADER_INVALID: 'Trưởng phòng và phó phòng phải là thành viên của phòng ban.',
     INVALID_PERMISSION_GROUP: 'Nhóm quyền không hợp lệ hoặc đã ngưng sử dụng.',
     INVALID_POSITION: 'Chức vụ không hợp lệ hoặc đã ngưng sử dụng.',
     INVALID_POSITION_LEVEL: 'Cấp bậc chức vụ phải từ 1 đến 5 sao.',

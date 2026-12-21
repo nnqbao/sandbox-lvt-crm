@@ -311,7 +311,9 @@ test('UI Lịch công tác có 2 tab, lịch cá nhân dạng lịch, trang tạ
   assert.match(personal, /\['month', 'Tháng'\]/);
   assert.match(personal, /\['year', 'Năm'\]/);
   assert.doesNotMatch(personal, /\['quarter', 'Quý'\]/);
-  assert.match(personal, /useState\('week'\)/);
+  assert.match(personal, /useState\('list'\)/, 'góp ý tập huấn 2026-12-21: mở dạng Danh sách');
+  assert.match(personal, /hideParticipants/, 'bảng tuần/tháng của lịch cá nhân ẩn Thành phần');
+  assert.match(personal, /const showPeople = data\?\.visibilityScope === 'all';/, 'cột Nhân sự chỉ cho Xem tối cao');
   assert.match(personal, /DutyListSearch/);
   assert.match(personal, /DutyListTabs/);
   assert.match(personal, /report-calendar-search/);
