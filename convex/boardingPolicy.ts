@@ -56,6 +56,16 @@ export function boardingRoleFor(role: string | undefined, boardingAccess: string
   return null;
 }
 
+/**
+ * Báo cáo Bán trú (owner 2026-12-22): whose students the "không ăn hôm nay" list shows. Quản lý bán trú,
+ * admin / văn thư and Ban giám hiệu (4–5★) see every lớp; Nghiệp vụ only the lớp they are assigned to
+ * (giáo viên phụ trách or bảo mẫu); anyone else sees the menu only.
+ */
+export function boardingReportScope(role: BoardingRole | null, isBgh: boolean): "all" | "assigned" | "menu" {
+  if (role === "manager" || isBgh) return "all";
+  return role === "staff" ? "assigned" : "menu";
+}
+
 /** A manager reaches every lớp bán trú; staff only the lớp they are assigned to. */
 export function canWorkOnClass(role: BoardingRole | null, assignedClassIds: Set<string>, classId: string): boolean {
   if (role === "manager") return true;

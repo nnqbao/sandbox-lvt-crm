@@ -46,7 +46,8 @@ import RegisterPage from './register/RegisterPage.jsx';
 import RecordsPage from './register/RecordsPage.jsx';
 import FeedbackPublicPage from './feedback/FeedbackPublicPage.jsx';
 import { isPublicFeedbackPath } from './feedback/feedbackRoute.js';
-import BoardingReportsView from './boarding/BoardingReportsView.jsx';
+import UpdateBanner from './lib/UpdateBanner.jsx';
+import BoardingTodayReport from './boarding/BoardingTodayReport.jsx';
 import { parseDutyPath } from './duties/dutyRoutes';
 import AccountDeletionPage from './privacy/AccountDeletionPage';
 import PrivacyPolicyPage from './privacy/PrivacyPolicyPage';
@@ -224,7 +225,8 @@ function AppShell({ session }) {
     [canManageOperations, menuAccess, user.role, session.canSeeFeedback, session.canReadRegister, session.hasSharedRegister, session.canReadRecords, session.canSeeAiSettings],
   );
   const canUseChat = visiblePrimaryMenus.some(([id]) => id === 'chat');
-  const canSeeBoarding = visiblePrimaryMenus.some(([id]) => id === 'boarding');
+  // Báo cáo → Bán trú: whoever has the Bán trú menu, plus Ban giám hiệu (boardingMeals.dayReport re-checks).
+  const canSeeBoardingReport = visiblePrimaryMenus.some(([id]) => id === 'boarding') || Boolean(session.isDutyReviewer);
   const sidebarPrimaryMenus = useMemo(
     () => visiblePrimaryMenus.filter(([id]) => isSidebarPrimaryMenu(id)),
     [visiblePrimaryMenus],
@@ -500,7 +502,7 @@ function AppShell({ session }) {
                   <ReportSubmenu
                     active={reportSection}
                     onChoose={chooseReportSection}
-                    showBoarding={canSeeBoarding}
+                    showBoarding={canSeeBoardingReport}
                   />
                 ) : null}
               </React.Fragment>
@@ -584,6 +586,7 @@ function AppShell({ session }) {
             <AccountMenu onChoose={choose} onSignOut={signOutFromMenu} />
           </div>
         </header>
+        <UpdateBanner />
         {active === 'users' && isAdmin ? (
           <UserManagement />
         ) : active === 'departments' && isAdmin ? (
@@ -657,7 +660,7 @@ function AppShell({ session }) {
         ) : active === 'staff-faults' ? (
           <StaffFaultsView focusTarget={activeFocusTarget} />
         ) : active === 'reports' ? (
-          reportSection === 'boarding' && canSeeBoarding ? <BoardingReportsView /> : <WorkReportsView />
+          reportSection === 'boarding' && canSeeBoardingReport ? <BoardingTodayReport /> : <WorkReportsView />
         ) : active === 'register' && (session.canReadRegister || session.hasSharedRegister) ? (
           <RegisterPage sharedOnly={!session.canReadRegister} />
         ) : active === 'ai-settings' && session.canSeeAiSettings ? (
@@ -687,7 +690,7 @@ function AppShell({ session }) {
         )}
       </main>
       {/* Trợ lý (góp ý tập huấn 2026-12-21): rule-based, never AI. */}
-      <AssistantWidget
+      <AssistantWidget canSeeBoarding={canSeeBoardingReport}
         onChatPage={active === 'chat'}
         persona={{
           role: user.role,
