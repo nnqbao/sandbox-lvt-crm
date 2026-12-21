@@ -125,7 +125,7 @@ test('Sổ văn bản: numbering per book and year, never reused; trích yếu r
   const src = read('convex/officeRegister.ts');
   // Deleted rows still count, so their số are never handed out again.
   assert.match(src, /const seq = nextRegisterSeq\(await bookRows\(ctx, input\.direction, input\.year\)\)/);
-  assert.match(src, /canReadRegister\(actor\) \|\| \(row\.isPublic && actor\.role !== "nanny"\)/);
+  assert.match(src, /canReadRegister\(actor\) \|\|\s*\(row\.isPublic && actor\.role !== "nanny"\)/);
 });
 
 test('Hồ sơ công khai: văn thư write, every staff member reads, never Bảo mẫu', () => {
@@ -160,4 +160,37 @@ test('private files: register / records go through the staged gateway upload and
       assert.match(src, new RegExp(`export const ${fn} = mutation`), `${name}.${fn}`);
     }
   }
+});
+
+test('Sổ văn bản chia sẻ (góp ý tập huấn 2026-12-21): văn thư shares with a person / Tổ / Phòng ban; only they read it', () => {
+  const src = read('convex/officeRegister.ts');
+  const setShares = src.slice(src.indexOf('export const setShares = mutation'));
+  assert.match(setShares, /const actor = await writerOrThrow\(ctx\);/);
+  assert.match(setShares, /doc\.role !== "nanny"/, 'never shared with a Bảo mẫu');
+  assert.match(src, /export async function sharedEntryIdsFor/);
+  assert.match(src, /user\.role === "nanny"\) return new Set<string>\(\)/);
+  assert.match(src, /\(await sharedEntryIdsFor\(ctx, actor\.user\)\)\.has\(String\(row\._id\)\)/, 'file download allowed for the people it is shared with');
+  assert.equal(isPrimaryMenuVisible('register', { hasSharedRegister: true }), true);
+  assert.equal(isPrimaryMenuVisible('register', {}), false);
+  assert.match(read('src/main.jsx'), /<RegisterPage sharedOnly=\{!session\.canReadRegister\} \/>/);
+});
+
+test('Hồ sơ công khai tabs (góp ý tập huấn 2026-12-21): văn thư add / rename / reorder; only an empty tab can go', async () => {
+  const { mergeCategories, isRecordCategory } = await import('../convex/publicRecordsPolicy.ts');
+  const tabs = mergeCategories([
+    { key: 'minutes', name: 'Biên bản', order: 0, active: true },
+    { key: 'cat_abcdefghij12', name: 'Kế hoạch', order: 1, active: true },
+    { key: 'conference', name: 'x', order: 5, active: false },
+  ]);
+  assert.deepEqual(tabs.map((t) => t.key), ['minutes', 'achievement', 'cat_abcdefghij12'], 'original order kept, removed tab hidden');
+  assert.equal(tabs[0].name, 'Biên bản');
+  assert.ok(isRecordCategory('cat_abcdefghij12'));
+  assert.equal(isRecordCategory('cat_x'), false);
+  const src = read('convex/publicRecords.ts');
+  for (const fn of ['createCategory', 'renameCategory', 'moveCategory', 'removeCategory']) {
+    const body = src.slice(src.indexOf(`export const ${fn} = mutation`));
+    assert.match(body.slice(0, 300), /await writerOrThrow\(ctx\)/, fn);
+  }
+  assert.match(src, /if \(used\) throw new ConvexError\(RECORDS_CATEGORY_NOT_EMPTY\)/);
+  assert.match(src, /await assertCategoryActive\(ctx, input\.category\);/);
 });

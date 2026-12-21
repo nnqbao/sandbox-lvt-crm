@@ -179,6 +179,7 @@ export function messageFor(error) {
     EXTRACT_FAILED: 'Không đọc được nội dung tệp.',
     RECORDS_FORBIDDEN: 'Văn thư cập nhật Hồ sơ công khai; tài khoản này không dùng được mục này.',
     RECORDS_INVALID: 'Hồ sơ chưa hợp lệ: cần năm học, nội dung và các ô không quá dài.',
+    RECORDS_CATEGORY_NOT_EMPTY: 'Tab này còn hồ sơ. Hãy xoá hoặc chuyển hết hồ sơ trước khi xoá tab.',
     RECORDS_NOT_FOUND: 'Không tìm thấy hồ sơ (có thể đã bị xóa).',
     TODO_APPROVER_INVALID: 'Người duyệt phải là người cấp cao hơn trong tổ chuyên môn của bạn hoặc Ban Giám hiệu.',
     TODO_APPROVAL_STEP_REQUIRED: 'Chọn ít nhất một bước duyệt: trước khi làm hoặc khi hoàn thành.',

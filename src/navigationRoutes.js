@@ -74,13 +74,14 @@ const SUPREME_SETTINGS = Object.freeze([
  * - Bán trú has its own matrix row (`boarding`); groups saved before it existed
  *   inherit their Báo cáo level on the server (convex/lib.ts resolveUserMenuAccess).
  * @param {string} menuId
- * @param {{ canManageOperations?: boolean, menuAccess?: Record<string, string> | null, isNanny?: boolean, canSeeFeedback?: boolean, canReadRegister?: boolean, canReadRecords?: boolean }} [options]
+ * @param {{ canManageOperations?: boolean, menuAccess?: Record<string, string> | null, isNanny?: boolean, canSeeFeedback?: boolean, canReadRegister?: boolean, hasSharedRegister?: boolean, canReadRecords?: boolean }} [options]
  */
-export function isPrimaryMenuVisible(menuId, { canManageOperations = false, menuAccess = {}, isNanny = false, canSeeFeedback = false, canReadRegister = false, canReadRecords = false } = {}) {
+export function isPrimaryMenuVisible(menuId, { canManageOperations = false, menuAccess = {}, isNanny = false, canSeeFeedback = false, canReadRegister = false, hasSharedRegister = false, canReadRecords = false } = {}) {
   // Góp ý: Ban giám hiệu 4–5★ and Administrator only (never by role alone: moderators do not see it).
   if (menuId === 'feedback') return Boolean(canSeeFeedback);
   // Sổ văn bản: văn thư (admin/mod) and Ban giám hiệu 4–5★ only (owner 2026-12-16).
-  if (menuId === 'register') return Boolean(canReadRegister);
+  // …plus anyone a văn bản was shared with (góp ý tập huấn 2026-12-21), who sees only that list.
+  if (menuId === 'register') return Boolean(canReadRegister || hasSharedRegister);
   // Hồ sơ công khai: every active staff member except Bảo mẫu (owner 2026-12-16).
   if (menuId === 'records') return Boolean(canReadRecords);
   if (canManageOperations) return true;

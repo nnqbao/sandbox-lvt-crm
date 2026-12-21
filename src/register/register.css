@@ -76,3 +76,21 @@
   .rg-actions button { width: auto; margin: 0; }
   .rg-table td[data-label]::before { content: attr(data-label) ": "; color: var(--lvt-muted); font-size: 13px; font-weight: 700; }
 }
+
+/* Chia sẻ văn bản (góp ý tập huấn 2026-12-21). */
+.rg-shared { margin-left: 6px; padding: 1px 8px; border-radius: 999px; background: var(--lvt-info-bg); color: var(--lvt-blue); font-size: 13px; font-weight: 700; }
+.rg-share { display: grid; gap: 12px; max-height: min(60vh, 560px); overflow-y: auto; }
+.rg-share-group { display: grid; gap: 6px; margin: 0; padding: 10px 12px; border: 1px solid var(--lvt-line); border-radius: 10px; }
+.rg-share-group legend { padding: 0 4px; color: var(--lvt-navy); font-size: 15px; font-weight: 700; }
+.rg-share-group legend small { color: var(--lvt-muted); font-weight: 400; }
+.rg-share-list { display: flex; flex-wrap: wrap; gap: 6px; max-height: 180px; overflow-y: auto; }
+.rg-share-list label { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border: 1px solid var(--lvt-line); border-radius: 999px; background: var(--lvt-surface); color: var(--lvt-ink); font-size: 13px; cursor: pointer; }
+.rg-share-list label.is-on { border-color: var(--lvt-teal); background: var(--lvt-success-bg); color: var(--lvt-success-text); font-weight: 700; }
+.rg-share-list input { width: 15px; height: 15px; margin: 0; }
+
+/* Hồ sơ công khai: quản lý tab (góp ý tập huấn 2026-12-21). */
+.rc-cat-list { display: grid; gap: 8px; margin: 0 0 12px; padding: 0; list-style: none; }
+.rc-cat-list li { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.rc-cat-list input, .rc-cat-new input { flex: 1 1 220px; min-height: 40px; padding: 0 10px; border: 1px solid var(--lvt-line); border-radius: 8px; background: var(--lvt-surface); color: var(--lvt-ink); font: inherit; font-size: 14px; }
+.rc-cat-new { display: flex; flex-wrap: wrap; gap: 8px; }
+.rg-secondary.rg-danger { color: var(--lvt-danger-text); }

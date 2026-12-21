@@ -214,8 +214,8 @@ function AppShell({ session }) {
     return { ...baseNotificationFeed, items, unreadCount: baseNotificationFeed.unreadCount + feedbackBell.unreadCount };
   }, [baseNotificationFeed, feedbackBell]);
   const visiblePrimaryMenus = useMemo(
-    () => PRIMARY_MENUS.filter(([id]) => isPrimaryMenuVisible(id, { canManageOperations, menuAccess, isNanny: user.role === 'nanny', canSeeFeedback: Boolean(session.canSeeFeedback), canReadRegister: Boolean(session.canReadRegister), canReadRecords: Boolean(session.canReadRecords) })),
-    [canManageOperations, menuAccess, user.role, session.canSeeFeedback, session.canReadRegister, session.canReadRecords],
+    () => PRIMARY_MENUS.filter(([id]) => isPrimaryMenuVisible(id, { canManageOperations, menuAccess, isNanny: user.role === 'nanny', canSeeFeedback: Boolean(session.canSeeFeedback), canReadRegister: Boolean(session.canReadRegister), hasSharedRegister: Boolean(session.hasSharedRegister), canReadRecords: Boolean(session.canReadRecords) })),
+    [canManageOperations, menuAccess, user.role, session.canSeeFeedback, session.canReadRegister, session.hasSharedRegister, session.canReadRecords],
   );
   const canUseChat = visiblePrimaryMenus.some(([id]) => id === 'chat');
   const canSeeBoarding = visiblePrimaryMenus.some(([id]) => id === 'boarding');
@@ -651,8 +651,8 @@ function AppShell({ session }) {
           <StaffFaultsView focusTarget={activeFocusTarget} />
         ) : active === 'reports' ? (
           reportSection === 'boarding' && canSeeBoarding ? <BoardingReportsView /> : <WorkReportsView />
-        ) : active === 'register' && session.canReadRegister ? (
-          <RegisterPage />
+        ) : active === 'register' && (session.canReadRegister || session.hasSharedRegister) ? (
+          <RegisterPage sharedOnly={!session.canReadRegister} />
         ) : active === 'records' && session.canReadRecords ? (
           <RecordsPage />
         ) : active === 'feedback' && session.canSeeFeedback ? (

@@ -1434,6 +1434,8 @@ export default defineSchema({
     driveChecksum: v.optional(v.string()),
     extractedBy: v.optional(v.string()),
     isPublic: v.boolean(),
+    /** How many people / tổ / phòng ban it is shared with (registerShares), for the list. */
+    shareCount: v.optional(v.number()),
     publicBy: v.optional(v.string()),
     publicAt: v.optional(v.number()),
     active: v.boolean(),
@@ -1446,10 +1448,34 @@ export default defineSchema({
     .index("by_public", ["isPublic", "active"])
     .index("by_drive_file", ["driveFileId"]),
   /**
+   * Sổ văn bản chia sẻ (góp ý tập huấn 2026-12-21): a văn thư shares one entry with a person, a Tổ chuyên
+   * môn or a Phòng ban; those people read it (and its file) under "Văn bản được chia sẻ".
+   */
+  registerShares: defineTable({
+    entryId: v.string(),
+    /** "user" | "department" | "unit" */
+    targetType: v.string(),
+    targetId: v.string(),
+    createdBy: v.string(),
+    createdAt: v.number(),
+  })
+    .index("by_entry", ["entryId"])
+    .index("by_target", ["targetType", "targetId"]),
+  /**
    * Hồ sơ công khai (owner 2026-12-16, convex/publicRecordsPolicy.ts): Thành tích, Biên bản tập thể,
    * Hội nghị viên chức và người lao động. Văn thư write, every staff member (not Bảo mẫu) reads.
    * Minh chứng: private Convex object (`cvx_`) staged through the gateway (purpose "records").
    */
+  /** Hồ sơ công khai tabs (góp ý tập huấn 2026-12-21): văn thư rename / reorder / add / remove them. */
+  recordCategories: defineTable({
+    key: v.string(),
+    name: v.string(),
+    order: v.number(),
+    active: v.boolean(),
+    createdBy: v.string(),
+    createdAt: v.number(),
+    updatedAt: v.optional(v.number()),
+  }).index("by_key", ["key"]),
   publicRecords: defineTable({
     category: v.string(),
     schoolYear: v.string(),
