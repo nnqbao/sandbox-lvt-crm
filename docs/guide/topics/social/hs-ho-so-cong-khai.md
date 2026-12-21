@@ -11,4 +11,6 @@ Thành tích, biên bản tập thể, hội nghị viên chức và người la
 
 Chọn nhóm [[1]] và năm học [[2]]; bấm **Xem minh chứng** / **Xem tệp** [[3]]. Văn thư bấm **+ Thêm hồ sơ** kèm ảnh minh chứng.
 
+Văn thư bấm **Quản lý tab** để **thêm tab mới** (ví dụ Kế hoạch năm học), đổi tên, đổi thứ tự (↑ ↓) hoặc xoá tab. Chỉ xoá được tab chưa có hồ sơ nào; tab **Công văn công khai** lấy từ Sổ văn bản nên luôn ở cuối.
+
 ![Hồ sơ công khai: 1 nhóm, 2 năm học, 3 minh chứng](hs-ho-so-cong-khai)

@@ -434,3 +434,16 @@ test('Lịch công tác chung: BGH sees every submitted week on the screen, not 
   assert.match(view, /<DutyWeekReviewQueue/);
   assert.match(read('src/duties/DutyWorkspaceTabs.jsx'), /duty-tab-badge/);
 });
+
+test('Báo cáo công việc/công tác (góp ý tập huấn 2026-12-21): công tác join the work calendar in their own colour', () => {
+  const read = (file) => readFileSync(new URL(`../${file}`, import.meta.url), 'utf8');
+  const reports = read('convex/reports.ts');
+  const work = reports.slice(reports.indexOf('export const workCalendar = query'));
+  assert.match(work, /const duties = await loadPublicDutiesOverlapping\(ctx, startDate, endDate\);/, 'approved copies only');
+  assert.match(work, /if \(isTeamDuty\(duty\) && !seesTeamDuties\) continue;/);
+  assert.match(work, /kind: "duty"/);
+  const view = read('src/reports/WorkReportsView.jsx');
+  assert.match(view, /Công tác trong kỳ/);
+  assert.match(read('src/reports/dutyCalendar.css'), /\.report-event\.status-duty/);
+  assert.match(read('src/main.jsx'), /Công việc\/công tác/);
+});

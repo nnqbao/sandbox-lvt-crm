@@ -1235,3 +1235,12 @@
   font-weight: 700;
   cursor: pointer;
 }
+
+/* Báo cáo công việc/công tác: công tác has its own colour (góp ý tập huấn 2026-12-21). */
+.report-event.status-duty {
+  color: var(--lvt-blue);
+  background: var(--lvt-info-bg);
+  box-shadow: inset 3px 0 var(--lvt-blue);
+}
+.report-detail-status.status-duty { color: var(--lvt-blue); background: var(--lvt-info-bg); }
+.work-report-summary .status-duty strong { color: var(--lvt-blue); }

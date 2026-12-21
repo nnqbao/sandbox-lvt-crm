@@ -781,7 +781,7 @@ function ReportSubmenu({ active, onChoose, showBoarding = true }) {
   return (
     <div className="report-submenu" aria-label="Loại báo cáo">
       <button type="button" className={active === 'work' ? 'active' : ''} onClick={() => onChoose('work')}>
-        <span className="nav-icon">{navIconFor('work')}</span> Công việc
+        <span className="nav-icon">{navIconFor('work')}</span> Công việc/công tác
       </button>
       {showBoarding ? (
         <button type="button" className={active === 'boarding' ? 'active' : ''} onClick={() => onChoose('boarding')}>
