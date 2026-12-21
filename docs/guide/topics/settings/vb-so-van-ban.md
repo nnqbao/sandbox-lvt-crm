@@ -3,7 +3,7 @@ id: vb-so-van-ban
 title: Sổ văn bản đến và đi
 menu: Sổ văn bản
 roles: Văn thư (vào sổ), Ban Giám hiệu (xem)
-keywords: so van ban, van ban den, van ban di, vao so, cong van, trich yeu
+keywords: so van ban, van ban den, van ban di, vao so, cong van, trich yeu, chia se van ban, cong khai, tom tat ai
 ---
 Sổ văn bản đến, đi theo mẫu Nghị định 30: tự đọc số, ngày, cơ quan, trích yếu, người ký từ tệp; số trong sổ tự cấp theo năm.
 

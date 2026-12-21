@@ -89,6 +89,7 @@ import './settings/displaySettings.css';
 import './notifications/notifications.css';
 import { navIconFor } from './navIcons';
 import AiSettingsPage from './ai/AiSettingsPage';
+import AssistantWidget from './assistant/AssistantWidget';
 import ChatHub from './chat/ChatHub';
 import {
   appSignOutRequested,
@@ -680,6 +681,8 @@ function AppShell({ session }) {
           />
         )}
       </main>
+      {/* Trợ lý (góp ý tập huấn 2026-12-21): rule-based, never AI. */}
+      <AssistantWidget />
     </div>
     </ChatAutoOpenProvider>
     </OwnAvatarProvider>

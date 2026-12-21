@@ -1,0 +1,101 @@
+// Trợ lý LVT DMS (góp ý tập huấn 2026-12-21): understands the question by rules only — no AI, no cost.
+// detectIntent() decides what to answer; searchGuide() finds the guide topic for "làm sao…" questions.
+export const OFF_TOPIC_REPLY = 'Xin lỗi bạn, tôi chỉ có thể trả lời các câu hỏi trong hệ thống Lê Văn Tám DMS';
+
+export function fold(text) {
+  return String(text || '')
+    .normalize('NFD')
+    .replace(/[̀-ͯ]/g, '')
+    .replace(/đ/g, 'd')
+    .replace(/Đ/g, 'D')
+    .toLowerCase()
+    .replace(/[^a-z0-9/\s]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function shiftYmd(ymd, days) {
+  const d = new Date(`${ymd}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + days);
+  return d.toISOString().slice(0, 10);
+}
+
+/** "hôm nay" (default), "ngày mai", "hôm qua", "ngày 25/12" → YYYY-MM-DD. */
+export function detectDate(text, today) {
+  const t = ` ${fold(text)} `;
+  if (/ (ngay )?mai /.test(t) && !/ sang mai /.test(t)) return { date: shiftYmd(today, 1), label: 'ngày mai' };
+  if (/ hom qua /.test(t)) return { date: shiftYmd(today, -1), label: 'hôm qua' };
+  if (/ (ngay )?kia /.test(t)) return { date: shiftYmd(today, 2), label: 'ngày kia' };
+  const m = t.match(/ (\d{1,2})\/(\d{1,2})(?:\/(\d{4}))? /);
+  if (m) {
+    const year = m[3] || today.slice(0, 4);
+    const date = `${year}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}`;
+    if (!Number.isNaN(Date.parse(`${date}T00:00:00Z`))) return { date, label: `ngày ${m[1]}/${m[2]}` };
+  }
+  return { date: today, label: 'hôm nay' };
+}
+
+const HOW_TO = / (lam sao|lam the nao|the nao|cach|huong dan|o dau|nhu the nao|muon|lam gi de|bang cach) /;
+const has = (t, re) => re.test(` ${t} `);
+
+/**
+ * Intent of a question: greeting / thanks / menu / fault / duty / work / todo / day (everything of a
+ * day) / help (how to use a menu) / unknown. Data intents win unless it reads as "how do I…".
+ */
+export function detectIntent(text) {
+  const t = fold(text);
+  if (!t) return 'unknown';
+  if (t.length <= 20 && has(t, / (xin chao|chao|hello|hi|alo) /)) return 'greeting';
+  if (has(t, / (cam on|thank) /)) return 'thanks';
+  if (has(t, / (ban la ai|ten gi|ban ten|ai vay|tro ly) /)) return 'about';
+  const howTo = has(t, HOW_TO) || has(t, / (tao|them|gui|nop|sua|xoa|doi|xuat|nhap|import|tai|bat|tat|duyet|chia se|cong khai) /) && !has(t, / (hom nay|ngay mai|hom qua|co gi|co bi|co viec|co cong tac) /);
+  if (!howTo) {
+    if (has(t, / (thuc don|an gi|mon an|bua trua|com trua|mon gi) /)) return 'menu';
+    if (has(t, / (ghi nhan loi|bi loi|vi pham|loi gi|bi ghi nhan|bi phat) /)) return 'fault';
+    if (has(t, / (viec rieng|lich rieng|viec cua toi) /)) return 'todo';
+    if (has(t, / (cong tac|lich cong tac|lich hop|cuoc hop|hop gi|di hop) /)) return 'duty';
+    if (has(t, / (cong viec|viec duoc giao|nhiem vu|han chot|deadline|viec gi) /)) return 'work';
+    if (has(t, / (hom nay|ngay mai|hom qua) /) && has(t, / (co gi|lich|lam gi|ban gi) /)) return 'day';
+  }
+  return 'help';
+}
+
+const STOP = new Set('toi co gi khong la cua cho va the nao lam sao cach huong dan minh duoc thi o dau nhu can muon hay giup voi nhe a oi vay roi de khi nay mot cac nhung bang tren trong menu he thong phan muc chuc nang em anh chi thay da roi se'.split(' '));
+
+function tokens(text) {
+  return fold(text).split(' ').filter((w) => w.length >= 2 && !STOP.has(w));
+}
+
+/** Best guide topics for a how-to question (score ≥ 3), most relevant first. */
+export function searchGuide(text, index, limit = 3) {
+  const q = tokens(text);
+  if (!q.length) return [];
+  const bigrams = q.slice(1).map((w, i) => `${q[i]} ${w}`);
+  return index
+    .map((topic) => {
+      const head = ` ${fold(`${topic.title} ${topic.keywords} ${topic.menu}`)} `;
+      const body = ` ${fold(`${topic.intro} ${topic.steps.join(' ')}`)} `;
+      let score = 0;
+      let covered = 0;
+      for (const w of q) {
+        if (head.includes(` ${w} `)) {
+          score += 2;
+          covered += 1;
+        } else if (body.includes(` ${w} `)) {
+          score += 0.5;
+          covered += 0.5;
+        }
+      }
+      // Off-topic chat shares a word or two by chance ("bạn" ~ "Ban Giám hiệu"): most of the question must match.
+      if (covered / q.length <= 0.5) return { topic, score: 0 };
+      for (const b of bigrams) {
+        if (head.includes(` ${b} `)) score += 3;
+        else if (body.includes(` ${b} `)) score += 1;
+      }
+      return { topic, score };
+    })
+    .filter((row) => row.score >= 3)
+    .sort((a, b) => b.score - a.score)
+    .slice(0, limit)
+    .map((row) => row.topic);
+}

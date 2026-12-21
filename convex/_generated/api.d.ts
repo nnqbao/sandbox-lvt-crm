@@ -13,6 +13,7 @@ import type * as aiPolicy from "../aiPolicy.js";
 import type * as appHandoff from "../appHandoff.js";
 import type * as appHandoffCode from "../appHandoffCode.js";
 import type * as assignmentPolicy from "../assignmentPolicy.js";
+import type * as assistant from "../assistant.js";
 import type * as attendanceImport from "../attendanceImport.js";
 import type * as attendanceImportSheet from "../attendanceImportSheet.js";
 import type * as attendanceImportValidate from "../attendanceImportValidate.js";
@@ -146,6 +147,7 @@ declare const fullApi: ApiFromModules<{
   appHandoff: typeof appHandoff;
   appHandoffCode: typeof appHandoffCode;
   assignmentPolicy: typeof assignmentPolicy;
+  assistant: typeof assistant;
   attendanceImport: typeof attendanceImport;
   attendanceImportSheet: typeof attendanceImportSheet;
   attendanceImportValidate: typeof attendanceImportValidate;

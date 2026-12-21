@@ -1,0 +1,156 @@
+import React, { useEffect, useRef, useState } from 'react';
+import { useConvex } from 'convex/react';
+import { anyApi } from 'convex/server';
+import guideIndex from './guideIndex.json';
+import { OFF_TOPIC_REPLY, detectDate, detectIntent, searchGuide } from './assistantEngine.js';
+import './assistant.css';
+
+const SUGGESTIONS = [
+  'Hôm nay tôi có công tác gì?',
+  'Hôm nay tôi có công việc gì?',
+  'Thực đơn hôm nay là gì?',
+  'Hôm nay tôi có bị ghi nhận lỗi không?',
+  'Làm sao tạo công việc?',
+];
+
+const todayVn = () => new Date(Date.now() + 7 * 3600 * 1000).toISOString().slice(0, 10);
+const dmy = (ymd) => `${ymd.slice(8, 10)}/${ymd.slice(5, 7)}/${ymd.slice(0, 4)}`;
+
+/**
+ * Trợ lý (góp ý tập huấn 2026-12-21): a small chat at the bottom right. Answers come from rules and the
+ * person's own data (assistant.myDay, work.listMine) or the user guide — never from AI, so it costs nothing.
+ */
+export default function AssistantWidget() {
+  const convex = useConvex();
+  const [open, setOpen] = useState(false);
+  const [input, setInput] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [messages, setMessages] = useState([
+    { from: 'bot', parts: [{ text: 'Chào bạn! Tôi là trợ lý của Lê Văn Tám DMS. Bạn có thể hỏi lịch công tác, công việc, thực đơn, lỗi được ghi nhận của mình, hoặc cách dùng các menu.' }] },
+  ]);
+  const listRef = useRef(null);
+
+  useEffect(() => {
+    listRef.current?.scrollTo({ top: listRef.current.scrollHeight, behavior: 'smooth' });
+  }, [messages, open]);
+
+  const reply = (parts) => setMessages((prev) => [...prev, { from: 'bot', parts }]);
+
+  const answer = async (question) => {
+    const intent = detectIntent(question);
+    const { date, label } = detectDate(question, todayVn());
+    if (intent === 'greeting') return reply([{ text: 'Chào bạn! Bạn cần tôi tra giúp điều gì?' }]);
+    if (intent === 'thanks') return reply([{ text: 'Rất vui được giúp bạn!' }]);
+    if (intent === 'about') return reply([{ text: 'Tôi là trợ lý của Lê Văn Tám DMS: trả lời về lịch công tác, công việc, thực đơn, lỗi được ghi nhận của bạn và cách dùng các menu.' }]);
+    if (['menu', 'fault', 'duty', 'todo', 'day', 'work'].includes(intent)) {
+      const parts = [];
+      const needDay = intent !== 'work';
+      const day = needDay ? await convex.query(anyApi.assistant.myDay, { date }) : null;
+      if (intent === 'menu') {
+        if (!day.menu || !(day.menu.normal || day.menu.buddhist || day.menu.catholic)) parts.push({ text: `Chưa có thực đơn bán trú ${label} (${dmy(date)}).` });
+        else {
+          parts.push({ text: `Thực đơn bán trú ${label} (${dmy(date)}):` });
+          parts.push({ list: [
+            `Bình thường: ${day.menu.normal || '—'}`,
+            `Chay Phật giáo: ${day.menu.buddhist || '—'}`,
+            `Chay Công giáo: ${day.menu.catholic || '—'}`,
+            ...(day.menu.dessert ? [`Tráng miệng: ${day.menu.dessert}`] : []),
+          ] });
+        }
+      }
+      if (intent === 'fault') {
+        parts.push({ text: day.faults.length ? `Bạn có ${day.faults.length} lỗi được ghi nhận ${label} (${dmy(date)}):` : `Bạn không có lỗi nào được ghi nhận ${label} (${dmy(date)}).` });
+        if (day.faults.length) parts.push({ list: day.faults.map((f) => f.reason) }, { link: { href: '/ghi-nhan-loi', label: 'Mở Ghi nhận lỗi' } });
+      }
+      if (intent === 'duty' || intent === 'day') {
+        parts.push({ text: day.duties.length ? `Công tác của bạn ${label} (${dmy(date)}):` : `Bạn không có công tác nào ${label} (${dmy(date)}).` });
+        if (day.duties.length) parts.push({ list: day.duties.map((d) => [d.time, d.title, d.location].filter(Boolean).join(' · ')) });
+      }
+      if (intent === 'todo' || intent === 'day') {
+        if (day.todos.length) parts.push({ text: `Việc riêng ${label}:` }, { list: day.todos.map((t) => `${t.done ? '✓ ' : ''}${t.title}`) });
+        else if (intent === 'todo') parts.push({ text: `Bạn không có việc riêng nào hạn ${label}.` });
+      }
+      if (intent === 'work' || intent === 'day') {
+        try {
+          const work = await convex.query(anyApi.work.listMine, {});
+          const open = (work.myTasks || []).filter((task) => !['completed', 'completed_late', 'approved'].includes(task.status));
+          const due = open.filter((task) => task.deadline === date);
+          const overdue = open.filter((task) => task.deadline < date);
+          if (!due.length && !overdue.length) parts.push({ text: `Bạn không có công việc nào đến hạn ${label}.` });
+          if (due.length) parts.push({ text: `Công việc đến hạn ${label}:` }, { list: due.map((task) => task.content) });
+          if (overdue.length) parts.push({ text: `Công việc đã quá hạn chưa xong (${overdue.length}):` }, { list: overdue.slice(0, 5).map((task) => `${task.content} · hạn ${dmy(task.deadline)}`) });
+          if (open.length) parts.push({ link: { href: '/cong-viec', label: `Mở Công việc (${open.length} việc chưa xong)` } });
+        } catch {
+          parts.push({ text: 'Tài khoản của bạn không dùng menu Công việc.' });
+        }
+      }
+      return reply(parts);
+    }
+    const topics = searchGuide(question, guideIndex);
+    if (!topics.length) return reply([{ text: OFF_TOPIC_REPLY }]);
+    const [best, ...more] = topics;
+    return reply([
+      { text: `${best.title}${best.menu ? ` (menu ${best.menu})` : ''}` },
+      ...(best.steps.length ? [{ steps: best.steps }] : [{ text: best.intro }]),
+      { link: { href: `/huong-dan/bai/${best.id}.html`, label: 'Xem hướng dẫn đầy đủ', external: true } },
+      ...(more.length ? [{ text: 'Có thể bạn cũng cần:' }, { links: more.map((t) => ({ href: `/huong-dan/bai/${t.id}.html`, label: t.title, external: true })) }] : []),
+    ]);
+  };
+
+  const ask = async (text) => {
+    const question = text.trim();
+    if (!question || busy) return;
+    setInput('');
+    setMessages((prev) => [...prev, { from: 'me', parts: [{ text: question }] }]);
+    setBusy(true);
+    try {
+      await answer(question);
+    } catch {
+      reply([{ text: 'Xin lỗi, tôi chưa tra được lúc này. Bạn thử lại sau nhé.' }]);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const renderPart = (part, i) => {
+    if (part.list) return <ul key={i}>{part.list.map((item, k) => <li key={k}>{item}</li>)}</ul>;
+    if (part.steps) return <ol key={i}>{part.steps.map((item, k) => <li key={k}>{item}</li>)}</ol>;
+    if (part.link) return <a key={i} href={part.link.href} target={part.link.external ? '_blank' : undefined} rel="noreferrer">{part.link.label} ›</a>;
+    if (part.links) return <div key={i} className="lvt-bot-links">{part.links.map((l) => <a key={l.href} href={l.href} target="_blank" rel="noreferrer">{l.label}</a>)}</div>;
+    return <p key={i}>{part.text}</p>;
+  };
+
+  return (
+    <div className={`lvt-bot${open ? ' is-open' : ''}`}>
+      {open ? (
+        <section className="lvt-bot-panel" role="dialog" aria-label="Trợ lý Lê Văn Tám DMS">
+          <header>
+            <strong>Trợ lý Lê Văn Tám DMS</strong>
+            <button type="button" onClick={() => setOpen(false)} aria-label="Đóng trợ lý">×</button>
+          </header>
+          <div className="lvt-bot-messages" ref={listRef} aria-live="polite">
+            {messages.map((msg, i) => (
+              <div key={i} className={`lvt-bot-msg from-${msg.from}`}>{msg.parts.map(renderPart)}</div>
+            ))}
+            {busy ? <div className="lvt-bot-msg from-bot"><p>Đang tra…</p></div> : null}
+          </div>
+          <div className="lvt-bot-suggest">
+            {SUGGESTIONS.map((s) => <button key={s} type="button" onClick={() => void ask(s)} disabled={busy}>{s}</button>)}
+          </div>
+          <form onSubmit={(e) => { e.preventDefault(); void ask(input); }}>
+            <input value={input} onChange={(e) => setInput(e.target.value)} maxLength={300} placeholder="Nhập câu hỏi…" aria-label="Câu hỏi cho trợ lý" />
+            <button type="submit" disabled={busy || !input.trim()}>Gửi</button>
+          </form>
+        </section>
+      ) : null}
+      <button type="button" className="lvt-bot-toggle" onClick={() => setOpen((v) => !v)} aria-label={open ? 'Đóng trợ lý' : 'Mở trợ lý'} aria-expanded={open}>
+        {open ? '×' : (
+          <svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12Z" />
+            <path d="M8.5 11h.01M12 11h.01M15.5 11h.01" />
+          </svg>
+        )}
+      </button>
+    </div>
+  );
+}
