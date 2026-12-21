@@ -2462,3 +2462,6 @@ fieldset.work-approver-block > legend b {
   font-weight: 700;
   cursor: pointer;
 }
+/* Tự duyệt 18:00 (owner 2026-12-21). */
+.work-approval-auto { margin: 6px 0 0; color: var(--lvt-ink-soft); font-size: 13px; }
+.work-approval-auto strong { color: var(--lvt-teal-text); }

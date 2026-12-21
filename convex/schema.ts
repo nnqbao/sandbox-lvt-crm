@@ -476,6 +476,8 @@ export default defineSchema({
     returnNote: v.optional(v.string()),
     approvedBy: v.optional(v.string()),
     approvedAt: v.optional(v.number()),
+    /** Set when the system approved the week at 18:00 (convex/autoApprovePolicy.ts). */
+    autoApprovedAt: v.optional(v.number()),
     updatedBy: v.string(),
     updatedAt: v.number(),
   })
@@ -628,6 +630,8 @@ export default defineSchema({
     requiresApproval: v.optional(v.boolean()),
     /** Last time the document was (re)submitted for approval. */
     submittedAt: v.optional(v.number()),
+    /** Set when the system approved it at 18:00 (convex/autoApprovePolicy.ts); locks like an approval. */
+    autoApprovedAt: v.optional(v.number()),
     /** Per-approver decisions of the current submission; reset on edit. */
     approvalDecisions: v.optional(
       v.array(
@@ -648,6 +652,7 @@ export default defineSchema({
     ...timestamps,
   })
     .index("by_active_deadline", ["active", "deadline"])
+    .index("by_status_active", ["status", "active"])
     .index("by_department", ["departmentId"])
     .index("by_drive_file", ["driveFileId"]),
   /**

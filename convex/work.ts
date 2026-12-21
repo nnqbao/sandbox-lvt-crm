@@ -33,6 +33,7 @@ import {
   workListTitle,
 } from "./assignmentPolicy";
 import { planWorkItems, type PlannedWorkItem } from "./workAssignmentPlan";
+import { isAutoApproveDue } from "./autoApprovePolicy";
 import { internal } from "./_generated/api";
 import { internalMutation, internalQuery, mutation, query } from "./_generated/server";
 import type { Id } from "./_generated/dataModel";
@@ -987,6 +988,7 @@ async function documentView(
       creatorRole: creator?.role,
     }),
     approvalLocked: isWorkApprovalLocked(document),
+    autoApprovedAt: document.autoApprovedAt ?? null,
     submittedAt: document.submittedAt ?? document.createdAt,
     decidedAt: workApprovalDecidedAt(document),
     returnReason: workReturnReason(document),
@@ -2016,6 +2018,51 @@ export const approveDocument = mutation({
       title: "Công việc mới",
       body: title,
     });
+  },
+});
+
+/**
+ * Tự duyệt 18:00 (owner 2026-12-21): a document still waiting for Ban Giám hiệu at 18:00 of the day it
+ * was submitted (next day when submitted after 18:00) is released by the system. Run by convex/crons.ts.
+ * Returned (rejected) documents and edits since are untouched: only status "pending" with no return.
+ */
+export const autoApprovePending = internalMutation({
+  args: {},
+  handler: async (ctx) => {
+    const now = Date.now();
+    const pending = await ctx.db
+      .query("officeDocuments")
+      .withIndex("by_status_active", (q) => q.eq("status", "pending").eq("active", true))
+      .collect();
+    let released = 0;
+    for (const document of pending) {
+      if ((document.rejectedByUserIds || []).length) continue;
+      if (!isAutoApproveDue(document.submittedAt ?? document.createdAt, now)) continue;
+      await ctx.db.patch(document._id, { status: "approved", autoApprovedAt: now, updatedAt: now });
+      await ctx.db.insert("auditLogs", {
+        actorUserId: "system",
+        action: "work.document.auto_approve",
+        details: JSON.stringify({ documentId: document._id }),
+        at: now,
+      });
+      const title = workListTitle(document);
+      await ctx.scheduler.runAfter(0, internal.pushActions.sendToUsers, {
+        userIds: [String(document.createdBy)],
+        title: "Công việc đã được duyệt tự động",
+        body: `${title} · Duyệt tự động bởi hệ thống lúc 18:00`,
+        kind: "work",
+        sourceType: "work_approved",
+        sourceId: String(document._id),
+      });
+      await notifyWorkAssignees(ctx, {
+        assignments: documentAssignments(document),
+        documentId: String(document._id),
+        title: "Công việc mới",
+        body: title,
+      });
+      released += 1;
+    }
+    return { released };
   },
 });
 

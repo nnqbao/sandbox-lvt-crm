@@ -1332,7 +1332,9 @@ export function WorkManagement({ allowCreate = true, hideCompletionQueue = false
                     <p className="work-document-locked">
                       {document.hasSubmissions
                         ? WORK_HAS_SUBMISSIONS_NOTE
-                        : 'Ban giám hiệu đã duyệt · Không thể sửa hoặc xóa'}
+                        : document.autoApprovedAt
+                          ? 'Duyệt tự động bởi hệ thống lúc 18:00 · Không thể sửa hoặc xóa'
+                          : 'Ban giám hiệu đã duyệt · Không thể sửa hoặc xóa'}
                     </p>
                   )}
                   {document.approvalTotal > 0 && (document.status !== 'approved' || cardOpen) ? (
