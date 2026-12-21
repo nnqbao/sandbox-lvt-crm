@@ -8,12 +8,13 @@
  * Regular classes (Lớp học) are never listed: the student picker shows the whole-school student list.
  */
 import { v } from "convex/values";
-import { mutation, query, type MutationCtx } from "./_generated/server";
+import { internalMutation, mutation, query, type MutationCtx } from "./_generated/server";
 import { internal } from "./_generated/api";
 import { currentUserOrThrow, getStringSystemSetting, resolveUserMenuAccess, type DbCtx } from "./lib";
 import { writeAudit } from "./homeroomContext";
 import { vietnamDateFromUtcMs } from "./homeroomTime";
 import { pickSchoolYearForDate } from "./supervisorAttendancePolicy";
+import { lunarDayOf } from "./lunarCalendar";
 import {
   BOARDING_CLASS_DUPLICATE,
   BOARDING_CLASS_HAS_STUDENTS,
@@ -360,7 +361,7 @@ export const classDetail = query({
             allergyNote: member.allergyNote || "",
             extraChayDates: member.extraChayDates || [],
             noChayDates: member.noChayDates || [],
-            menuToday: mealMenuOn(member, date, sets),
+            menuToday: mealMenuOn(member, date, sets, lunarDayOf(date)),
           };
         })
         .sort(
@@ -471,6 +472,7 @@ export const dayList = query({
     const cutoff = await mealCutoff(ctx);
     const calendars = await calendarsFor(ctx, yearId);
     const sets = { buddhist: new Set(calendars.buddhist), catholic: new Set(calendars.catholic) };
+    const lunarToday = lunarDayOf(args.date);
     const mainClass = await mainClassNames(ctx, yearId, members.map((m) => String(m.studentId)));
     const classById = new Map(classes.map((row) => [String(row._id), row]));
     const totals = { members: 0, cancelled: 0, absent: 0, total: 0, normal: 0, buddhist: 0, catholic: 0 };
@@ -490,7 +492,7 @@ export const dayList = query({
     for (const member of members) {
       const student = await ctx.db.get(member.studentId as any);
       if (!student) continue;
-      const menu = mealMenuOn(member, args.date, sets);
+      const menu = mealMenuOn(member, args.date, sets, lunarToday);
       const day = dayByClass.get(String(member.classId));
       const cancelled = Boolean(day?.cancelledStudentIds.includes(String(member.studentId)));
       const absent = Boolean(day?.absentStudentIds.includes(String(member.studentId)));
@@ -1406,5 +1408,23 @@ export const importMenus = mutation({
     }
     await writeAudit(ctx, { actorUserId: actor.userId, action: "boarding.menus_imported", details: JSON.stringify({ days: args.rows.length }) });
     return { saved: args.rows.length };
+  },
+});
+
+/**
+ * One-off (góp ý tập huấn 2026-12-21): students on the old "Chay Phật giáo" diet move to Chay Phật giáo
+ * 1-15 (mùng 1 và rằm), the school's majority. Safe to run again.
+ */
+export const migrateBuddhistDiet = internalMutation({
+  args: {},
+  handler: async (ctx) => {
+    const rows = await ctx.db.query("boardingMembers").collect();
+    let moved = 0;
+    for (const row of rows) {
+      if (row.diet !== "buddhist") continue;
+      await ctx.db.patch(row._id, { diet: "buddhist_1_15", updatedAt: Date.now() });
+      moved += 1;
+    }
+    return { moved };
   },
 });

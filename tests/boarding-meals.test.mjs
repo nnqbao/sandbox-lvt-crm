@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
+import { lunarDayOf } from '../convex/lunarCalendar.ts';
 import {
   boardingRoleFor,
   canWorkOnClass,
@@ -51,18 +52,27 @@ test('roles: admin/mod and Quản lý see every lớp, Nghiệp vụ only assign
   assert.equal(canWorkOnClass(null, assigned, 'c1'), false);
 });
 
-test('the menu a student eats follows the religion calendar, with manual corrections winning', () => {
-  const calendars = { buddhist: new Set(['2026-12-09', '2026-12-23']), catholic: new Set(['2026-12-11']) };
-  const on = (member, date) => mealMenuOn(member, date, calendars);
+test('the menu a student eats: chay Phật giáo by lunar day (1-15 / 14-30), Công giáo by calendar, manual corrections win', () => {
+  const calendars = { buddhist: new Set(), catholic: new Set(['2026-12-11']) };
+  // 2026-12-09 = mùng 1 tháng 11 âm; 2026-12-22 = 14; 2026-12-23 = rằm 15; 2027-01-07 = 30 tháng 11 âm.
+  const on = (member, date) => mealMenuOn(member, date, calendars, lunarDayOf(date));
+  assert.equal(lunarDayOf('2026-12-09'), 1);
+  assert.equal(lunarDayOf('2027-02-06'), 1, 'Tết Đinh Mùi');
+  assert.equal(lunarDayOf('2027-01-07'), 30);
   assert.equal(on({ diet: 'none' }, '2026-12-09'), 'normal');
   assert.equal(on({ diet: 'all_year' }, '2026-12-10'), 'buddhist', 'chay cả năm eats the Phật giáo menu every day');
-  assert.equal(on({ diet: 'buddhist' }, '2026-12-09'), 'buddhist');
-  assert.equal(on({ diet: 'buddhist' }, '2026-12-11'), 'normal');
+  assert.equal(on({ diet: 'buddhist_1_15' }, '2026-12-09'), 'buddhist');
+  assert.equal(on({ diet: 'buddhist_1_15' }, '2026-12-23'), 'buddhist');
+  assert.equal(on({ diet: 'buddhist_1_15' }, '2026-12-22'), 'normal');
+  assert.equal(on({ diet: 'buddhist_14_30' }, '2026-12-22'), 'buddhist');
+  assert.equal(on({ diet: 'buddhist_14_30' }, '2027-01-07'), 'buddhist');
+  assert.equal(on({ diet: 'buddhist_14_30' }, '2026-12-09'), 'normal');
+  assert.equal(on({ diet: 'buddhist' }, '2026-12-23'), 'buddhist', 'legacy Phật giáo reads as 1-15');
   assert.equal(on({ diet: 'catholic' }, '2026-12-11'), 'catholic', 'Công giáo eats the fish-allowed menu');
   assert.equal(on({ diet: 'catholic' }, '2026-12-09'), 'normal');
   assert.equal(on({ diet: 'none', extraChayDates: ['2026-12-10'] }, '2026-12-10'), 'buddhist');
   assert.equal(on({ diet: 'catholic', extraChayDates: ['2026-12-10'] }, '2026-12-10'), 'catholic');
-  assert.equal(on({ diet: 'buddhist', noChayDates: ['2026-12-09'] }, '2026-12-09'), 'normal');
+  assert.equal(on({ diet: 'buddhist_1_15', noChayDates: ['2026-12-09'] }, '2026-12-09'), 'normal');
   assert.equal(on({ diet: 'all_year', noChayDates: ['2026-12-10'] }, '2026-12-10'), 'normal');
   assert.throws(() => cleanDates(['2026-13-1']), /BOARDING_DATE_INVALID/);
   assert.deepEqual(cleanDates(['2026-12-11', '2026-12-09', '2026-12-11']), ['2026-12-09', '2026-12-11']);
@@ -70,17 +80,18 @@ test('the menu a student eats follows the religion calendar, with manual correct
 
 test("the school's Ghi chú column becomes a diet + allergy note", () => {
   const cases = [
-    ['Chay 1, 15', 'buddhist', ''],
-    ['Chay 1,15\nTôm', 'buddhist', 'Tôm'],
-    ['Chay 1, 14, \n15, 30', 'buddhist', ''],
-    ['Chay 1,14\n      15, 30', 'buddhist', ''],
-    ['Chay Đạo', 'buddhist', ''],
+    ['Chay 1, 15', 'buddhist_1_15', ''],
+    ['Chay 1,15\nTôm', 'buddhist_1_15', 'Tôm'],
+    ['Chay 1, 14, \n15, 30', 'buddhist_1_15', ''],
+    ['Chay 1,14\n      15, 30', 'buddhist_1_15', ''],
+    ['Chay 14, 30', 'buddhist_14_30', ''],
+    ['Chay Đạo', 'buddhist_1_15', ''],
     ['Chay trường', 'all_year', ''],
     ['Chay\n trường', 'all_year', ''],
     ['Công giáo', 'catholic', ''],
     ['CG', 'catholic', ''],
     ['CG, Tôm', 'catholic', 'Tôm'],
-    ['Chay 1,14,15\nphục sinh', 'buddhist', ''],
+    ['Chay 1,14,15\nphục sinh', 'buddhist_1_15', ''],
     ['Tôm, \nđậu phộng', 'none', 'Tôm, đậu phộng'],
     ['Tôm, cua, mực\nĐồ cay', 'none', 'Tôm, cua, mực, Đồ cay'],
     ['Bs 05/10/2026', 'none', ''],
@@ -94,7 +105,7 @@ test("the school's Ghi chú column becomes a diet + allergy note", () => {
     assert.equal(parsed.allergyNote, allergyNote, JSON.stringify(raw));
     assert.equal(parsed.review, false, JSON.stringify(raw));
   }
-  assert.deepEqual(parseSchoolNote('Chay'), { diet: 'buddhist', allergyNote: '', review: true }, 'a bare "Chay" asks a person');
+  assert.deepEqual(parseSchoolNote('Chay'), { diet: 'buddhist_1_15', allergyNote: '', review: true }, 'a bare "Chay" asks a person');
 });
 
 test("the school's sheet title gives the room and the teacher; dates and class names normalise", () => {

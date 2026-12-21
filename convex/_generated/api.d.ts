@@ -71,6 +71,7 @@ import type * as lib from "../lib.js";
 import type * as locations from "../locations.js";
 import type * as loginId from "../loginId.js";
 import type * as loginSecurity from "../loginSecurity.js";
+import type * as lunarCalendar from "../lunarCalendar.js";
 import type * as mail from "../mail.js";
 import type * as mailTransport from "../mailTransport.js";
 import type * as menuAccess from "../menuAccess.js";
@@ -199,6 +200,7 @@ declare const fullApi: ApiFromModules<{
   locations: typeof locations;
   loginId: typeof loginId;
   loginSecurity: typeof loginSecurity;
+  lunarCalendar: typeof lunarCalendar;
   mail: typeof mail;
   mailTransport: typeof mailTransport;
   menuAccess: typeof menuAccess;
