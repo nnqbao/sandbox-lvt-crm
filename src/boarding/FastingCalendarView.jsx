@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { useMutation, useQuery } from 'convex/react';
 import { anyApi } from 'convex/server';
 import { messageFor } from '../lib/appErrorMessage';
-import { fridaysBetween, lentDaysBetween, lunarDaysBetween, solarToLunar } from '../lib/fastingCalendar.js';
+import { fridaysBetween, lentDaysBetween, solarToLunar } from '../lib/fastingCalendar.js';
 import { RELIGION_LABELS, formatVnDate } from './boardingMealLabels.js';
 
 const WEEKDAYS = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'];
@@ -108,17 +108,8 @@ export default function FastingCalendarView({ schoolYearId, canManage }) {
       {canManage ? (
         <div className="bt-quick">
           <span>Chọn nhanh:</span>
-          {religion === 'buddhist' ? (
-            <>
-              <button type="button" onClick={() => addAll(lunarDaysBetween(data.startDate, data.endDate, [1, 15]))}>Mùng 1 và rằm (15)</button>
-              <button type="button" onClick={() => addAll(lunarDaysBetween(data.startDate, data.endDate, [14, 15, 1, 30]))}>Mùng 1, 14, 15, 30</button>
-            </>
-          ) : (
-            <>
-              <button type="button" onClick={() => addAll(fridaysBetween(data.startDate, data.endDate))}>Mọi thứ Sáu</button>
-              <button type="button" onClick={() => addAll(lentDaysBetween(data.startDate, data.endDate))}>Thứ Tư Lễ Tro và các thứ Sáu Mùa Chay</button>
-            </>
-          )}
+          <button type="button" onClick={() => addAll(fridaysBetween(data.startDate, data.endDate))}>Mọi thứ Sáu</button>
+          <button type="button" onClick={() => addAll(lentDaysBetween(data.startDate, data.endDate))}>Thứ Tư Lễ Tro và các thứ Sáu Mùa Chay</button>
           <button type="button" className="bt-danger" onClick={() => setSelected(new Set())}>Bỏ chọn hết</button>
           <button
             type="button"

@@ -15,12 +15,14 @@ Quản lý học sinh ăn và ngủ trưa bán trú: lớp bán trú, chế đ�
 | **Nghiệp vụ bán trú** | Chỉ lớp được phân công: phần ăn, điểm danh cuối buổi; xem báo cơm và thực đơn |
 
 #### Lớp bán trú (Quản lý)
-Tab **Lớp bán trú** [[1]]: **Nhập Excel** [[2]] đúng file danh sách của trường (mỗi sheet một lớp; có bước xem trước, chỉ thêm học sinh đã có trong hệ thống) hoặc **+ Tạo lớp bán trú** [[3]]. Bấm một lớp [[4]] để mở, **Phân công** [[5]] để chọn **giáo viên phụ trách bán trú** và/hoặc **bảo mẫu bán trú** (ít nhất một người).
+Tab **Lớp bán trú** [[1]]: **Nhập Excel** [[2]] đúng file danh sách của trường (mỗi sheet một lớp; có bước xem trước, chỉ thêm học sinh đã có trong hệ thống) hoặc **+ Tạo lớp bán trú** [[3]]. Bấm một lớp [[4]] để mở, **Phân công** [[5]] để chọn **giáo viên phụ trách bán trú** (giống giáo viên chủ nhiệm) và/hoặc **bảo mẫu bán trú** (giống giáo viên bộ môn), ít nhất một người. Cả hai nhóm chọn từ danh sách giáo viên có quyền Bán trú: một thầy cô có thể phụ trách lớp này và làm bảo mẫu nhiều lớp khác.
+
+Menu Lớp học đã ẩn nên danh sách học sinh nằm ở Bán trú: khi **Nhập Excel**, học sinh chưa có sẽ được **tạo mới** kèm lớp chính của năm học (đầu năm học mới nhập lại file của năm đó). Muốn thêm một em, mở lớp → **+ Thêm học sinh** → **Học sinh mới**.
 
 ![Lớp bán trú: 1 tab, 2 Nhập Excel, 3 Tạo lớp, 4 một lớp, 5 Phân công](bt-lop-ban-tru)
 
 #### Phần ăn và lưu ý dị ứng
-Trong lớp, khung đỏ **LƯU Ý DỊ ỨNG** [[1]] luôn ở trên cùng; bấm vào khung (mũi tên ›) để xổ ra hoặc thu gọn danh sách, số em có dị ứng luôn hiện ngay cả khi thu gọn. Chọn việc cần làm [[2]]; bấm **Phần ăn** [[3]] ở từng em để chọn chế độ ăn (không chay, chay cả năm, chay Phật giáo, chay Công giáo), ghi **lưu ý dị ứng**, thêm ngày ăn chay hoặc ăn mặn riêng.
+Trong lớp, khung đỏ **LƯU Ý DỊ ỨNG** [[1]] luôn ở trên cùng; bấm vào khung (mũi tên ›) để xổ ra hoặc thu gọn danh sách, số em có dị ứng luôn hiện ngay cả khi thu gọn. Chọn việc cần làm [[2]]; bấm **Phần ăn** [[3]] ở từng em để chọn chế độ ăn (không chay, chay cả năm, **chay Phật giáo 1-15**: ăn chay mùng 1 và rằm âm lịch, **chay Phật giáo 14-30**: ngày 14 và 30 âm lịch — tháng âm chỉ 29 ngày thì chỉ ngày 14, chay Công giáo), ghi **lưu ý dị ứng**, thêm ngày ăn chay hoặc ăn mặn riêng.
 
 ![Lớp bán trú: 1 lưu ý dị ứng, 2 chọn việc, 3 Phần ăn](bt-phan-an)
 
@@ -52,7 +54,7 @@ Bấm **Tháng** để xem thực đơn cả tháng và **Xuất Excel**. Quản
 
 ![Thực đơn tuần: 1 Chép từ tuần trước, 2 nhập một ngày](bt-thuc-don)
 
-Tab **Lịch ngày chay**: chọn tôn giáo [[1]], dùng nút chọn nhanh [[2]] (mùng 1 và rằm; mọi thứ Sáu; Mùa Chay), bấm từng ngày để thêm hoặc bỏ, rồi **Lưu lịch**.
+Tab **Lịch ngày chay**: chỉ còn lịch **Công giáo** — dùng nút chọn nhanh (mọi thứ Sáu; Mùa Chay), bấm từng ngày để thêm hoặc bỏ, rồi **Lưu lịch**. Chay Phật giáo tự tính theo âm lịch, không cần chọn ngày.
 
 ![Lịch ngày chay: 1 tôn giáo, 2 chọn nhanh](bt-lich-chay)
 
