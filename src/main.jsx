@@ -88,6 +88,7 @@ import './profile/devices.css';
 import './settings/displaySettings.css';
 import './notifications/notifications.css';
 import { navIconFor } from './navIcons';
+import AiSettingsPage from './ai/AiSettingsPage';
 import ChatHub from './chat/ChatHub';
 import {
   appSignOutRequested,
@@ -214,8 +215,8 @@ function AppShell({ session }) {
     return { ...baseNotificationFeed, items, unreadCount: baseNotificationFeed.unreadCount + feedbackBell.unreadCount };
   }, [baseNotificationFeed, feedbackBell]);
   const visiblePrimaryMenus = useMemo(
-    () => PRIMARY_MENUS.filter(([id]) => isPrimaryMenuVisible(id, { canManageOperations, menuAccess, isNanny: user.role === 'nanny', canSeeFeedback: Boolean(session.canSeeFeedback), canReadRegister: Boolean(session.canReadRegister), hasSharedRegister: Boolean(session.hasSharedRegister), canReadRecords: Boolean(session.canReadRecords) })),
-    [canManageOperations, menuAccess, user.role, session.canSeeFeedback, session.canReadRegister, session.hasSharedRegister, session.canReadRecords],
+    () => PRIMARY_MENUS.filter(([id]) => isPrimaryMenuVisible(id, { canManageOperations, menuAccess, isNanny: user.role === 'nanny', canSeeFeedback: Boolean(session.canSeeFeedback), canReadRegister: Boolean(session.canReadRegister), hasSharedRegister: Boolean(session.hasSharedRegister), canReadRecords: Boolean(session.canReadRecords), canSeeAiSettings: Boolean(session.canSeeAiSettings) })),
+    [canManageOperations, menuAccess, user.role, session.canSeeFeedback, session.canReadRegister, session.hasSharedRegister, session.canReadRecords, session.canSeeAiSettings],
   );
   const canUseChat = visiblePrimaryMenus.some(([id]) => id === 'chat');
   const canSeeBoarding = visiblePrimaryMenus.some(([id]) => id === 'boarding');
@@ -653,6 +654,8 @@ function AppShell({ session }) {
           reportSection === 'boarding' && canSeeBoarding ? <BoardingReportsView /> : <WorkReportsView />
         ) : active === 'register' && (session.canReadRegister || session.hasSharedRegister) ? (
           <RegisterPage sharedOnly={!session.canReadRegister} />
+        ) : active === 'ai-settings' && session.canSeeAiSettings ? (
+          <AiSettingsPage />
         ) : active === 'records' && session.canReadRecords ? (
           <RecordsPage />
         ) : active === 'feedback' && session.canSeeFeedback ? (

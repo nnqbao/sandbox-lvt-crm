@@ -94,3 +94,23 @@
 .rc-cat-list input, .rc-cat-new input { flex: 1 1 220px; min-height: 40px; padding: 0 10px; border: 1px solid var(--lvt-line); border-radius: 8px; background: var(--lvt-surface); color: var(--lvt-ink); font: inherit; font-size: 14px; }
 .rc-cat-new { display: flex; flex-wrap: wrap; gap: 8px; }
 .rg-secondary.rg-danger { color: var(--lvt-danger-text); }
+/* Tóm tắt AI (góp ý tập huấn 2026-12-21). */
+.rg-ai-summary { margin: 6px 0 0; padding: 6px 8px; border-left: 3px solid var(--lvt-teal); border-radius: 6px; background: var(--lvt-success-bg); color: var(--lvt-ink-soft); font-size: 13px; line-height: 1.5; }
+.rg-ai-summary b { margin-right: 4px; color: var(--lvt-teal-text); font-size: 12px; text-transform: uppercase; letter-spacing: .03em; }
+
+/* Thiết lập AI. */
+.ai-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; }
+.ai-card { display: grid; gap: 4px; padding: 14px 16px; border: 1px solid var(--lvt-line); border-radius: 12px; background: var(--lvt-paper); }
+.ai-card span { color: var(--lvt-muted); font-size: 13px; font-weight: 700; }
+.ai-card strong { color: var(--lvt-navy); font-size: 22px; }
+.ai-card strong.is-ok { color: var(--lvt-success-text); font-size: 18px; }
+.ai-card strong.is-bad { color: var(--lvt-danger-text); font-size: 18px; }
+.ai-card small { color: var(--lvt-muted); font-size: 12px; }
+.ai-meter { height: 8px; border-radius: 999px; background: var(--lvt-surface-muted); overflow: hidden; }
+.ai-meter i { display: block; height: 100%; background: var(--lvt-teal); }
+.ai-meter i.is-warn { background: var(--lvt-gold); }
+.ai-meter i.is-full { background: var(--lvt-danger-text); }
+.ai-form { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; padding: 14px 16px; border: 1px solid var(--lvt-line); border-radius: 12px; background: var(--lvt-surface); }
+.ai-form label { display: grid; gap: 4px; color: var(--lvt-ink-soft); font-size: 14px; font-weight: 700; }
+.ai-form select, .ai-form input { min-height: 40px; padding: 0 10px; border: 1px solid var(--lvt-line); border-radius: 8px; background: var(--lvt-paper); color: var(--lvt-ink); font: inherit; font-size: 14px; font-weight: 400; }
+.ai-heading { margin: 8px 0 0; color: var(--lvt-navy); font-size: 17px; }

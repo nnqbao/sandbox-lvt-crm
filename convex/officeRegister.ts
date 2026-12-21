@@ -6,7 +6,9 @@
  */
 import { v } from "convex/values";
 import { getAuthUserId } from "@convex-dev/auth/server";
-import { mutation, query, type MutationCtx } from "./_generated/server";
+import { action, internalMutation, internalQuery, mutation, query, type MutationCtx } from "./_generated/server";
+import { internal } from "./_generated/api";
+import { runClaude } from "./ai";
 import { activePositionLevel, type DbCtx } from "./lib";
 import { writeAudit } from "./homeroomContext";
 import {
@@ -94,6 +96,7 @@ function publicRow(row: any, names: Map<string, string>) {
     extractedBy: row.extractedBy || "",
     isPublic: row.isPublic,
     shareCount: row.shareCount || 0,
+    aiSummary: row.aiSummary || "",
     createdByName: names.get(String(row.createdBy)) || "",
     createdAt: row.createdAt,
     updatedAt: row.updatedAt || row.createdAt,
@@ -241,6 +244,55 @@ export const setPublic = mutation({
     const row = await entryOrThrow(ctx, args.entryId);
     await ctx.db.patch(row._id, args.isPublic ? { isPublic: true, publicBy: actor.userId, publicAt: Date.now() } : { isPublic: false });
     await writeAudit(ctx, { actorUserId: actor.userId, action: args.isPublic ? "register.published" : "register.unpublished", details: JSON.stringify({ entryId: row._id }) });
+  },
+});
+
+/* ------------------------------------------------------------------ tóm tắt AI */
+
+const SUMMARY_SYSTEM =
+  "Bạn là trợ lý văn thư của một trường THCS ở Việt Nam. Tóm tắt văn bản hành chính được cung cấp bằng tiếng Việt, " +
+  "khoảng 80–100 từ, một đoạn văn liền mạch, không gạch đầu dòng, không tiêu đề. Nêu: loại văn bản và cơ quan ban hành, " +
+  "nội dung chính / việc cần làm, đối tượng liên quan và thời hạn nếu có. Chỉ dựa trên nội dung văn bản; không bịa thêm. " +
+  "Văn bản có thể là chữ nhận dạng từ bản scan nên có lỗi chính tả: hiểu theo ngữ cảnh.";
+
+export const writerCheck = internalQuery({
+  args: { entryId: v.string() },
+  handler: async (ctx, args) => {
+    const actor = await writerOrThrow(ctx);
+    const row = await entryOrThrow(ctx, args.entryId);
+    return { userId: actor.userId, entryId: String(row._id) };
+  },
+});
+
+export const saveSummary = internalMutation({
+  args: { entryId: v.string(), summary: v.string() },
+  handler: async (ctx, args) => {
+    const row = await entryOrThrow(ctx, args.entryId);
+    await ctx.db.patch(row._id, { aiSummary: args.summary.slice(0, 1500), aiSummaryAt: Date.now() });
+  },
+});
+
+/**
+ * Văn thư: ~100-word AI summary of an entry's file, from the text the gateway extracted on this
+ * server (/api/register/summarize/:entryId). Counted against the monthly AI limit (Thiết lập AI).
+ */
+export const summarizeFromText = action({
+  args: { entryId: v.string(), text: v.string() },
+  handler: async (ctx, args): Promise<{ summary: string }> => {
+    const check = await ctx.runQuery(internal.officeRegister.writerCheck, { entryId: args.entryId });
+    const text = args.text.trim().slice(0, 24000);
+    if (text.length < 40) throw new Error(REGISTER_INVALID);
+    const summary = await runClaude(ctx, {
+      feature: "register_summary",
+      refId: check.entryId,
+      userId: check.userId,
+      system: SUMMARY_SYSTEM,
+      prompt: `<van_ban>\n${text}\n</van_ban>\n\nTóm tắt văn bản trên (khoảng 100 từ).`,
+      maxTokens: 600,
+    });
+    if (!summary) throw new Error("AI_CALL_FAILED");
+    await ctx.runMutation(internal.officeRegister.saveSummary, { entryId: check.entryId, summary });
+    return { summary };
   },
 });
 

@@ -8,6 +8,8 @@
  * @module
  */
 
+import type * as ai from "../ai.js";
+import type * as aiPolicy from "../aiPolicy.js";
 import type * as appHandoff from "../appHandoff.js";
 import type * as appHandoffCode from "../appHandoffCode.js";
 import type * as assignmentPolicy from "../assignmentPolicy.js";
@@ -139,6 +141,8 @@ import type {
 } from "convex/server";
 
 declare const fullApi: ApiFromModules<{
+  ai: typeof ai;
+  aiPolicy: typeof aiPolicy;
   appHandoff: typeof appHandoff;
   appHandoffCode: typeof appHandoffCode;
   assignmentPolicy: typeof assignmentPolicy;

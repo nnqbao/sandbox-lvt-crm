@@ -495,6 +495,48 @@ async function extractRegisterFields(request, response) {
   response.end(`${JSON.stringify({ method: extracted.method, fields })}\n`);
 }
 
+/**
+ * POST /api/register/summarize/:entryId — văn thư only (góp ý tập huấn 2026-12-21). Reads the stored file of a
+ * Sổ văn bản entry on this server (authorized download, bytes in memory only), extracts its text and asks
+ * Convex to write the ~100-word AI summary (officeRegister.summarizeFromText re-checks the văn thư and the
+ * monthly AI limit). Nothing is stored here.
+ */
+async function summarizeRegisterEntry(request, response, entryId) {
+  const client = await authorizedClient(request);
+  try {
+    await client.query(anyApi.officeRegister.authorizeFileUpload, {});
+  } catch (error) {
+    throw new FileHttpError(403, 'FILE_ACCESS_DENIED', error);
+  }
+  const file = await client.query(anyApi.officeRegister.authorizeFileDownload, { entryId });
+  if (!file?.driveFileId || !isConvexObjectKey(file.driveFileId)) throw new FileHttpError(404, 'FILE_NOT_FOUND');
+  const bytes = await readConvexObject({
+    siteUrl: convexSite,
+    token: bearerToken(request),
+    query: { purpose: 'register', entryId },
+    expectedChecksum: file.driveChecksum || null,
+  });
+  let extracted;
+  try {
+    extracted = await extractDocumentText(bytes, file.fileName);
+  } catch (error) {
+    throw new FileHttpError(422, 'EXTRACT_FAILED', error);
+  }
+  const text = String(extracted.text || '').replace(/\s+\n/g, '\n').trim();
+  if (text.length < 40) throw new FileHttpError(422, 'EXTRACT_EMPTY');
+  let result;
+  try {
+    result = await client.action(anyApi.officeRegister.summarizeFromText, { entryId, text: text.slice(0, 24000) });
+  } catch (error) {
+    // AI_BUDGET_EXCEEDED / AI_NOT_CONFIGURED / AI_CALL_FAILED come back as ConvexError data.
+    const code = typeof error?.data === 'string' ? error.data : '';
+    if (/^AI_[A-Z_]+$/.test(code)) throw new FileHttpError(409, code, error);
+    throw error;
+  }
+  response.writeHead(200, { 'Cache-Control': 'no-store', 'Content-Type': 'application/json; charset=utf-8' });
+  response.end(`${JSON.stringify({ summary: result.summary })}\n`);
+}
+
 async function workFileMetadata(request, response, documentId) {
   const client = await authorizedClient(request);
   const file = await client.query(anyApi.work.authorizeFileDownload, { documentId });
@@ -689,6 +731,13 @@ const server = createServer(async (request, response) => {
 
     if (request.method === 'POST' && request.url === '/api/register/extract') {
       await extractRegisterFields(request, response);
+      return;
+    }
+    const registerSummary = request.method === 'POST'
+      ? new URL(request.url || '/', 'http://localhost').pathname.match(/^\/api\/register\/summarize\/([a-z0-9]{10,64})$/)
+      : null;
+    if (registerSummary) {
+      await summarizeRegisterEntry(request, response, registerSummary[1]);
       return;
     }
     const registerDownload = request.method === 'GET'

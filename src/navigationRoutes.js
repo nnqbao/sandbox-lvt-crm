@@ -13,6 +13,7 @@ const MENU_PATHS = Object.freeze({
   feedback: '/gop-y',
   register: '/so-van-ban',
   records: '/ho-so-cong-khai',
+  'ai-settings': '/thiet-lap-ai',
   profile: '/thong-tin-ca-nhan',
   'change-password': '/doi-mat-khau',
   devices: '/quan-ly-thiet-bi-dang-nhap',
@@ -49,6 +50,7 @@ const PRIMARY_MENUS = Object.freeze([
   ['register', 'Sổ văn bản'],
   ['records', 'Hồ sơ công khai'],
   ['feedback', 'Góp ý'],
+  ['ai-settings', 'Thiết lập AI'],
 ]);
 
 /** "Thiết lập tối cao" (Administrator only). */
@@ -74,7 +76,7 @@ const SUPREME_SETTINGS = Object.freeze([
  * - Bán trú has its own matrix row (`boarding`); groups saved before it existed
  *   inherit their Báo cáo level on the server (convex/lib.ts resolveUserMenuAccess).
  * @param {string} menuId
- * @param {{ canManageOperations?: boolean, menuAccess?: Record<string, string> | null, isNanny?: boolean, canSeeFeedback?: boolean, canReadRegister?: boolean, hasSharedRegister?: boolean, canReadRecords?: boolean }} [options]
+ * @param {{ canManageOperations?: boolean, menuAccess?: Record<string, string> | null, isNanny?: boolean, canSeeFeedback?: boolean, canReadRegister?: boolean, hasSharedRegister?: boolean, canReadRecords?: boolean, canSeeAiSettings?: boolean }} [options]
  */
 /**
  * Góp ý tập huấn 2026-12-21: the school keeps Lớp học / Điểm danh in another app, so both menus are
@@ -83,8 +85,10 @@ const SUPREME_SETTINGS = Object.freeze([
  */
 export const RETIRED_MENUS = Object.freeze(['homeroom', 'attendance']);
 
-export function isPrimaryMenuVisible(menuId, { canManageOperations = false, menuAccess = {}, isNanny = false, canSeeFeedback = false, canReadRegister = false, hasSharedRegister = false, canReadRecords = false } = {}) {
+export function isPrimaryMenuVisible(menuId, { canManageOperations = false, menuAccess = {}, isNanny = false, canSeeFeedback = false, canReadRegister = false, hasSharedRegister = false, canReadRecords = false, canSeeAiSettings = false } = {}) {
   if (RETIRED_MENUS.includes(menuId)) return false;
+  // Thiết lập AI: only the Super Admin emails (server env LVT_AI_SUPER_ADMINS), never by role.
+  if (menuId === 'ai-settings') return Boolean(canSeeAiSettings);
   // Góp ý: Ban giám hiệu 4–5★ and Administrator only (never by role alone: moderators do not see it).
   if (menuId === 'feedback') return Boolean(canSeeFeedback);
   // Sổ văn bản: văn thư (admin/mod) and Ban giám hiệu 4–5★ only (owner 2026-12-16).
@@ -295,6 +299,7 @@ const GUIDE_ANCHORS = Object.freeze({
   feedback: 'gy-gop-y',
   register: 'vb-so-van-ban',
   records: 'hs-ho-so-cong-khai',
+  'ai-settings': 'ai-thiet-lap',
   profile: 'tai-khoan-ca-nhan',
   settings: 'tai-khoan-ca-nhan',
   'change-password': 'doi-mat-khau',

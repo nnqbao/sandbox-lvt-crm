@@ -39,6 +39,7 @@ import { loginIdErrorForRole, isLoginUsername } from "./loginId";
 import { canReadFeedback, canSeeFeedbackMenu } from "./feedbackPolicy";
 import { canReadRegister, canWriteRegister } from "./officeRegisterPolicy";
 import { sharedEntryIdsFor } from "./officeRegister";
+import { canSeeAiSettings } from "./ai";
 import { canReadRecords, canWriteRecords } from "./publicRecordsPolicy";
 
 const userArgs = {
@@ -192,6 +193,8 @@ export const sessionContext = query({
       canWriteRegister: canWriteRegister({ ...user, level: activePositionLevel(user, positions) }),
       // Văn bản được chia sẻ (góp ý tập huấn 2026-12-21): opens Sổ văn bản with only the shared list.
       hasSharedRegister: (await sharedEntryIdsFor(ctx, user)).size > 0,
+      // Thiết lập AI (convex/ai.ts re-checks): Super Admin emails only.
+      canSeeAiSettings: canSeeAiSettings(user),
       // Hồ sơ công khai (convex/publicRecords.ts re-checks): văn thư write, every staff member reads.
       canReadRecords: canReadRecords(user),
       canWriteRecords: canWriteRecords(user),

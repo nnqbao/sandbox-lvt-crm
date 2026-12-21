@@ -495,6 +495,23 @@ export default defineSchema({
     .index("by_user", ["userId"])
     .index("by_duty_user", ["dutyId", "userId"]),
   /** Admin-configurable display and workflow switches. */
+  /** Every AI call (Thiết lập AI, owner 2026-12-21): tokens and cost; the month's sum is checked against the limit. */
+  aiCalls: defineTable({
+    at: v.number(),
+    month: v.string(),
+    userId: v.optional(v.string()),
+    /** "register_summary" | … */
+    feature: v.string(),
+    refId: v.optional(v.string()),
+    model: v.string(),
+    inputTokens: v.number(),
+    outputTokens: v.number(),
+    costUsd: v.number(),
+    ok: v.boolean(),
+    error: v.optional(v.string()),
+  })
+    .index("by_at", ["at"])
+    .index("by_month", ["month"]),
   systemSettings: defineTable({
     key: v.string(),
     value: v.optional(v.boolean()),
@@ -1447,6 +1464,9 @@ export default defineSchema({
     extractedBy: v.optional(v.string()),
     isPublic: v.boolean(),
     /** How many people / tổ / phòng ban it is shared with (registerShares), for the list. */
+    /** ~100-word AI summary of the file (góp ý tập huấn 2026-12-21, convex/ai.ts runClaude). */
+    aiSummary: v.optional(v.string()),
+    aiSummaryAt: v.optional(v.number()),
     shareCount: v.optional(v.number()),
     publicBy: v.optional(v.string()),
     publicAt: v.optional(v.number()),

@@ -23,6 +23,7 @@
     "guide:videos:publish": "node scripts/guide-videos/publish.mjs"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.23.0",
     "@auth/core": "0.41.3",
     "@convex-dev/auth": "^0.0.94",
     "@fontsource-variable/montserrat": "^5.3.0",

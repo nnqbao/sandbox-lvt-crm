@@ -10,6 +10,8 @@ import {
   extractRegisterFields,
   openRegisterFile,
   settleRegisterUpload,
+  summarizeRegisterEntry,
+  aiErrorText,
   uploadRegisterFile,
 } from './registerFiles.js';
 import '../work/work.css';
@@ -90,7 +92,7 @@ async function exportRegisterExcel(direction, year, rows) {
   XLSXS.writeFile(book, `so_van_ban_${inBook ? 'den' : 'di'}_${year}.xlsx`);
 }
 
-function EntryDialog({ direction, nextSeq, entry, onClose, onSaved }) {
+function EntryDialog({ direction, nextSeq, entry, onClose, onSaved, onSummarize = null }) {
   const { fetchAccessToken } = useConvexAuth();
   const create = useMutation(anyApi.officeRegister.create);
   const update = useMutation(anyApi.officeRegister.update);
@@ -162,6 +164,7 @@ function EntryDialog({ direction, nextSeq, entry, onClose, onSaved }) {
     setError('');
     let uploaded = null;
     let committed = false;
+    let savedId = '';
     try {
       if (file && canAttach) uploaded = await uploadRegisterFile(fetchAccessToken, file);
       const payload = {
@@ -189,6 +192,7 @@ function EntryDialog({ direction, nextSeq, entry, onClose, onSaved }) {
       };
       const result = entry ? await update({ entryId: entry._id, direction, ...payload }) : await create({ direction, ...payload });
       committed = true;
+      savedId = entry ? entry._id : result.entryId;
       onSaved(entry ? 'Đã lưu thay đổi.' : `Đã vào sổ: số ${result.seq}/${result.year}.`);
     } catch (err) {
       setError(messageFor(err));
@@ -196,6 +200,8 @@ function EntryDialog({ direction, nextSeq, entry, onClose, onSaved }) {
       if (uploaded) await settleRegisterUpload(fetchAccessToken, uploaded.cleanupToken, committed);
       setBusy(false);
     }
+    // Tóm tắt AI (góp ý tập huấn 2026-12-21): once the new file is kept, summarize it in the background.
+    if (committed && uploaded && savedId) onSummarize?.(savedId);
   };
 
   const mark = (key) => (found.includes(key) ? ' rg-found' : '');
@@ -392,7 +398,7 @@ function SharedRegisterList() {
                   <td data-label="Sổ">{row.direction === 'in' ? 'Đến' : 'Đi'} · <b>{row.seq}</b></td>
                   <td data-label="Ngày">{dmy(row.registerDate)}</td>
                   <td data-label="Số, ký hiệu">{row.numberCode}</td>
-                  <td data-label="Trích yếu" className="rg-summary">{row.docTypeName ? <span className="rg-type">{row.docTypeName}</span> : null}{row.summary}</td>
+                  <td data-label="Trích yếu" className="rg-summary">{row.docTypeName ? <span className="rg-type">{row.docTypeName}</span> : null}{row.summary}{row.aiSummary ? <p className="rg-ai-summary"><b>Tóm tắt AI</b> {row.aiSummary}</p> : null}</td>
                   <td data-label="Người ký">{row.signer}{row.signerTitle ? <small>{row.signerTitle}</small> : null}</td>
                   <td className="rg-actions">
                     {row.hasFile ? (
@@ -426,6 +432,19 @@ function RegisterBooks() {
   const setPublic = useMutation(anyApi.officeRegister.setPublic);
   const remove = useMutation(anyApi.officeRegister.remove);
   const opening = useRef(false);
+  const [summarizing, setSummarizing] = useState({});
+  const summarize = async (entryId) => {
+    setSummarizing((prev) => ({ ...prev, [entryId]: true }));
+    flash('Đang tạo tóm tắt AI…');
+    try {
+      await summarizeRegisterEntry(fetchAccessToken, entryId);
+      flash('Đã tạo tóm tắt AI.');
+    } catch (err) {
+      flash(aiErrorText(err));
+    } finally {
+      setSummarizing((prev) => ({ ...prev, [entryId]: false }));
+    }
+  };
 
   const rows = useMemo(() => {
     const q = fold(search.trim());
@@ -526,6 +545,7 @@ function RegisterBooks() {
                     {row.summary}
                     {row.isPublic ? <span className="rg-public">Công khai</span> : null}
                     {row.shareCount ? <span className="rg-shared">Đã chia sẻ ({row.shareCount})</span> : null}
+                    {row.aiSummary ? <p className="rg-ai-summary"><b>Tóm tắt AI</b> {row.aiSummary}</p> : null}
                   </td>
                   <td data-label="Người ký">{row.signer}{row.signerTitle ? <small>{row.signerTitle}</small> : null}</td>
                   <td data-label={inBook ? 'Người nhận' : 'Nơi nhận'}>{row.recipient}</td>
@@ -538,6 +558,11 @@ function RegisterBooks() {
                           {row.isPublic ? 'Thôi công khai' : 'Công khai'}
                         </button>
                         <button type="button" onClick={() => setDialog({ kind: 'share', entry: row })}>Chia sẻ</button>
+                        {row.hasFile ? (
+                          <button type="button" disabled={Boolean(summarizing[row._id])} onClick={() => { void summarize(row._id); }}>
+                            {summarizing[row._id] ? 'Đang tóm tắt…' : row.aiSummary ? 'Tóm tắt lại' : 'Tóm tắt AI'}
+                          </button>
+                        ) : null}
                         <button type="button" className="rg-danger" onClick={() => setDialog({ kind: 'delete', entry: row })}>Xóa</button>
                       </>
                     ) : null}
@@ -556,6 +581,7 @@ function RegisterBooks() {
           entry={dialog.entry}
           onClose={() => setDialog(null)}
           onSaved={(text) => { setDialog(null); flash(text); }}
+          onSummarize={(entryId) => { void summarize(entryId); }}
         />
       ) : null}
       {dialog?.kind === 'share' ? (
