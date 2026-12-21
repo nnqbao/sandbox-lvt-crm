@@ -73,5 +73,5 @@ test('Trợ lý: how-to answers fit the person asking (giáo viên → Việc c�
 test('Trợ lý: Trưởng / Phó phòng get the same how-to answers as tổ trưởng / tổ phó', async () => {
   const { personaTags } = await import('../src/assistant/assistantEngine.js');
   assert.equal(searchGuide('làm sao để tạo công việc thế', index, 3, personaTags({ role: 'user', level: 1, unitLeader: true }))[0].id, 'cv-tao-cong-viec');
-  assert.match(read('convex/users.ts'), /isUnitLeader: \(await ctx\.db\.query\("units"\)\.collect\(\)\)\.some\(/);
+  assert.match(read('convex/users.ts'), /const isUnitLeader = \(await loadUnitLeads\(ctx, String\(user\._id\)\)\)\.length > 0;/);
 });

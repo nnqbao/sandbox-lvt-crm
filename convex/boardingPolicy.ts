@@ -325,3 +325,24 @@ export function evalScore(events: { points: number; count: number }[]) {
   const deduction = events.reduce((sum, e) => sum + e.points * e.count, 0);
   return { deduction, score: EVAL_BASE_SCORE - deduction };
 }
+
+/** Nhóm quyền "Giáo viên phụ trách bán trú", given to teachers added to a Kỳ bán trú (owner 2026-12-22). */
+export const BOARDING_TEACHER_GROUP_CODE = "GVPTBT";
+
+const ACCESS_RANK: Record<string, number> = { hidden: 0, view: 1, edit: 1, view_all: 2, boarding_staff: 2, boarding_manager: 3 };
+
+/** True when moving from `current` to `target` takes no menu level away (Giám thị is never replaced). */
+export function keepsMenuAccess(
+  current: { menu: string; access: string }[],
+  target: { menu: string; access: string }[],
+): boolean {
+  const next = new Map(target.map((entry) => [entry.menu, entry.access]));
+  return current.every((entry) => {
+    const access = next.get(entry.menu) || "hidden";
+    if (entry.access === access) return true;
+    if (entry.access === "supervisor") return false;
+    // "view_all" on Bán trú is the whole-school list, which Nghiệp vụ does not include.
+    if (entry.menu === "boarding" && entry.access === "view_all") return access === "boarding_manager";
+    return (ACCESS_RANK[access] ?? 0) >= (ACCESS_RANK[entry.access] ?? 0);
+  });
+}
