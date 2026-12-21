@@ -866,7 +866,7 @@ driveFileCache.prune().catch((error) => {
 });
 
 server.listen(port, host, () => {
-  console.log(`LVT CRM production frontend listening on http://${host}:${port}`);
+  console.log(`THCS Lê Văn Tám DMS frontend listening on http://${host}:${port}`);
 });
 
 for (const signal of ['SIGINT', 'SIGTERM']) {

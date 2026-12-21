@@ -335,7 +335,7 @@ function AppShell({ session }) {
       return 'Lịch công tác';
     }
     const all = [...PRIMARY_MENUS, ...SYSTEM_MANAGEMENT_MENUS, ...SUPREME_SETTINGS];
-    return all.find(([id]) => id === active)?.[1] || 'CRM Lê Văn Tám';
+    return all.find(([id]) => id === active)?.[1] || 'THCS Lê Văn Tám DMS';
   }, [active, dutyRoute.view]);
 
   const choose = (id, { replace = false } = {}) => {
@@ -472,7 +472,7 @@ function AppShell({ session }) {
               <br />
               Lê Văn Tám
             </strong>
-            <span>CRM nội bộ</span>
+            <span>Hệ thống quản lý số</span>
           </div>
         </div>
         <nav className="shell-nav" aria-label="Điều hướng CRM">
@@ -553,7 +553,7 @@ function AppShell({ session }) {
             ☰
           </button>
           <div className="shell-title">
-            <p className="eyebrow">CRM Lê Văn Tám</p>
+            <p className="eyebrow">THCS Lê Văn Tám DMS</p>
             <div className="shell-title-row">
               <h1>{title}</h1>
               <PageHelpButton menuId={active} />
@@ -2817,7 +2817,7 @@ function AccessDeniedView({ message }) {
   return (
     <main className="auth-page">
       <div className="auth-card">
-        <p className="eyebrow">CRM Lê Văn Tám</p>
+        <p className="eyebrow">THCS Lê Văn Tám DMS</p>
         <h1>Chưa thể truy cập</h1>
         <p>{message}</p>
         <button
@@ -2888,7 +2888,7 @@ function SignedOutView() {
     <main className="auth-page">
       <div className="auth-card">
         <img src="/assets/logo-thcs-le-van-tam.png" alt="Logo Trường THCS Lê Văn Tám" />
-        <p className="eyebrow">CRM Lê Văn Tám</p>
+        <p className="eyebrow">THCS Lê Văn Tám DMS</p>
         {mode === 'signIn' ? (
           <>
             <h1>Đăng nhập không gian nội bộ</h1>
@@ -2967,7 +2967,7 @@ function MissingKeyView() {
     <main className="auth-page">
       <div className="auth-card setup-card">
         <img src="/assets/logo-thcs-le-van-tam.png" alt="Logo Trường THCS Lê Văn Tám" />
-        <p className="eyebrow">CRM Lê Văn Tám</p>
+        <p className="eyebrow">THCS Lê Văn Tám DMS</p>
         <h1>Cần cấu hình hệ thống</h1>
         <p>Hệ thống chưa được cấu hình để xác thực người dùng. Vui lòng liên hệ quản trị viên để được hỗ trợ.</p>
       </div>
@@ -3050,7 +3050,7 @@ function LoadingView({ label }) {
   return (
     <main className="auth-page">
       <div className="auth-card">
-        <p className="eyebrow">CRM Lê Văn Tám</p>
+        <p className="eyebrow">THCS Lê Văn Tám DMS</p>
         <h1>{label}</h1>
       </div>
     </main>
