@@ -24,7 +24,6 @@ import {
   cleanCategoryName,
   cleanRecordInput,
   mergeCategories,
-  RECORDS_CATEGORY_NOT_EMPTY,
   isRecordCategory,
   isSchoolYearLabel,
   RECORDS_FORBIDDEN,
@@ -131,71 +130,64 @@ export const moveCategory = mutation({
   },
 });
 
-/** Only an empty tab (no record in any school year) can be removed. */
+/** Removing a tab moves its hồ sơ to "Chưa phân loại" (góp ý tập huấn 2026-12-21); nothing is lost. */
 export const removeCategory = mutation({
   args: { key: v.string() },
   handler: async (ctx, args) => {
     const actor = await writerOrThrow(ctx);
     const list = await categoryList(ctx);
     if (!list.some((row) => row.key === args.key)) throw new Error(RECORDS_NOT_FOUND);
-    const used = (await ctx.db.query("publicRecords").withIndex("by_category_year", (q) => q.eq("category", args.key)).collect()).some((row) => row.active);
-    // ConvexError so the code reaches the dialog (self-hosted Convex masks plain errors).
-    if (used) throw new ConvexError(RECORDS_CATEGORY_NOT_EMPTY);
+    let moved = 0;
+    for (const row of await ctx.db.query("registerEntries").withIndex("by_public", (q) => q.eq("isPublic", true).eq("active", true)).collect()) {
+      if (row.recordCategory !== args.key) continue;
+      await ctx.db.patch(row._id, { recordCategory: undefined });
+      moved += 1;
+    }
     await persistCategories(ctx, list.filter((row) => row.key !== args.key), actor.userId);
     const row = await ctx.db.query("recordCategories").withIndex("by_key", (q) => q.eq("key", args.key)).first();
     const now = Date.now();
     if (row) await ctx.db.patch(row._id, { active: false, updatedAt: now });
     else await ctx.db.insert("recordCategories", { key: args.key, name: args.key, order: 999, active: false, createdBy: actor.userId, createdAt: now });
-    await writeAudit(ctx, { actorUserId: actor.userId, action: "records.category_removed", details: JSON.stringify({ key: args.key }) });
+    await writeAudit(ctx, { actorUserId: actor.userId, action: "records.category_removed", details: JSON.stringify({ key: args.key, moved }) });
+    return { moved };
   },
 });
 
-/** One tab (category) of one school year; "documents" = Sổ văn bản entries marked Công khai. */
+/** "Chưa phân loại": the fixed leftmost tab — Công khai entries not put in any tab (góp ý tập huấn 2026-12-21). */
+export const UNSORTED_TAB = "unsorted";
+
+/**
+ * One tab of one school year. Hồ sơ công khai lists only Sổ văn bản entries marked Công khai
+ * (góp ý tập huấn 2026-12-21): a văn thư puts them in a tab; the rest sit in "Chưa phân loại".
+ */
 export const list = query({
   args: { category: v.string(), schoolYear: v.string() },
   handler: async (ctx, args) => {
     const actor = await readerOrThrow(ctx);
     if (!isSchoolYearLabel(args.schoolYear)) throw new Error(RECORDS_INVALID);
-    const canWrite = canWriteRecords(actor);
-    if (args.category === "documents") {
-      const rows = (await ctx.db.query("registerEntries").withIndex("by_public", (q) => q.eq("isPublic", true).eq("active", true)).collect())
-        .filter((row) => schoolYearOf(row.registerDate) === args.schoolYear)
-        .sort((a, b) => (b.issuedDate || b.registerDate).localeCompare(a.issuedDate || a.registerDate));
-      return {
-        canWrite,
-        records: rows.map((row) => ({
-          _id: String(row._id),
-          source: "register" as const,
-          title: [row.docTypeName, row.summary].filter(Boolean).join(": "),
-          decisionNumber: row.numberCode,
-          decisionDate: row.issuedDate || row.registerDate,
-          signer: [row.signer, row.signerTitle].filter(Boolean).join(" – "),
-          awardLevel: "",
-          recipient: row.direction === "in" ? row.issuer : "",
-          note: "",
-          hasFile: Boolean(row.driveFileId),
-          fileName: row.fileName || "",
-        })),
-      };
-    }
-    if (!isRecordCategory(args.category)) throw new Error(RECORDS_INVALID);
-    const rows = await ctx.db
-      .query("publicRecords")
-      .withIndex("by_category_year", (q) => q.eq("category", args.category).eq("schoolYear", args.schoolYear).eq("active", true))
-      .collect();
-    rows.sort((a, b) => (b.decisionDate || "").localeCompare(a.decisionDate || "") || b.createdAt - a.createdAt);
+    const tabs = new Set((await categoryList(ctx)).map((row) => row.key));
+    if (args.category !== UNSORTED_TAB && !tabs.has(args.category)) throw new Error(RECORDS_INVALID);
+    const rows = (await ctx.db.query("registerEntries").withIndex("by_public", (q) => q.eq("isPublic", true).eq("active", true)).collect())
+      .filter((row) => schoolYearOf(row.registerDate) === args.schoolYear)
+      .filter((row) => {
+        const tab = row.recordCategory && tabs.has(row.recordCategory) ? row.recordCategory : UNSORTED_TAB;
+        return tab === args.category;
+      })
+      .sort((a, b) => (b.issuedDate || b.registerDate).localeCompare(a.issuedDate || a.registerDate));
     return {
-      canWrite,
+      canWrite: canWriteRecords(actor),
       records: rows.map((row) => ({
         _id: String(row._id),
-        source: "record" as const,
-        title: row.title,
-        decisionNumber: row.decisionNumber,
-        decisionDate: row.decisionDate,
-        signer: row.signer,
-        awardLevel: row.awardLevel,
-        recipient: row.recipient,
-        note: row.note,
+        source: "register" as const,
+        direction: row.direction,
+        seq: row.seq,
+        docTypeName: row.docTypeName || "",
+        title: row.summary,
+        decisionNumber: row.numberCode,
+        decisionDate: row.issuedDate || row.registerDate,
+        signer: [row.signer, row.signerTitle].filter(Boolean).join(" – "),
+        issuer: row.direction === "in" ? row.issuer : "",
+        aiSummary: row.aiSummary || "",
         hasFile: Boolean(row.driveFileId),
         fileName: row.fileName || "",
       })),
@@ -203,7 +195,56 @@ export const list = query({
   },
 });
 
-/** School years that have records (plus the current one), newest first. */
+/** Văn thư: Công khai entries of a school year that are not in this tab yet (for "Thêm hồ sơ"). */
+export const candidates = query({
+  args: { category: v.string(), schoolYear: v.string() },
+  handler: async (ctx, args) => {
+    await writerOrThrow(ctx);
+    if (!isSchoolYearLabel(args.schoolYear)) throw new Error(RECORDS_INVALID);
+    const tabs = await categoryList(ctx);
+    const names = new Map(tabs.map((row) => [row.key, row.name]));
+    const rows = (await ctx.db.query("registerEntries").withIndex("by_public", (q) => q.eq("isPublic", true).eq("active", true)).collect())
+      .filter((row) => schoolYearOf(row.registerDate) === args.schoolYear && row.recordCategory !== args.category)
+      .sort((a, b) => b.registerDate.localeCompare(a.registerDate));
+    return rows.map((row) => ({
+      _id: String(row._id),
+      label: `${row.direction === "in" ? "Đến" : "Đi"} ${row.seq}/${row.year} · ${row.numberCode || "—"}`,
+      title: [row.docTypeName, row.summary].filter(Boolean).join(": "),
+      currentTab: row.recordCategory && names.has(row.recordCategory) ? names.get(row.recordCategory) : "Chưa phân loại",
+    }));
+  },
+});
+
+/** Văn thư puts Công khai entries in a tab (the tab "Thêm hồ sơ" was pressed in). */
+export const assignToCategory = mutation({
+  args: { category: v.string(), entryIds: v.array(v.string()) },
+  handler: async (ctx, args) => {
+    const actor = await writerOrThrow(ctx);
+    await assertCategoryActive(ctx, args.category);
+    if (!args.entryIds.length || args.entryIds.length > 200) throw new Error(RECORDS_INVALID);
+    for (const raw of args.entryIds) {
+      const id = ctx.db.normalizeId("registerEntries", raw);
+      const row = id ? await ctx.db.get(id) : null;
+      if (!row || !row.active || !row.isPublic) throw new Error(RECORDS_INVALID);
+      await ctx.db.patch(row._id, { recordCategory: args.category });
+    }
+    await writeAudit(ctx, { actorUserId: actor.userId, action: "records.assigned", details: JSON.stringify({ category: args.category, count: args.entryIds.length }) });
+  },
+});
+
+/** Văn thư moves an entry back to "Chưa phân loại". */
+export const unassign = mutation({
+  args: { entryId: v.string() },
+  handler: async (ctx, args) => {
+    const actor = await writerOrThrow(ctx);
+    const id = ctx.db.normalizeId("registerEntries", args.entryId);
+    const row = id ? await ctx.db.get(id) : null;
+    if (!row || !row.active) throw new Error(RECORDS_NOT_FOUND);
+    await ctx.db.patch(row._id, { recordCategory: undefined });
+    await writeAudit(ctx, { actorUserId: actor.userId, action: "records.unassigned", details: JSON.stringify({ entryId: row._id }) });
+  },
+});
+
 export const years = query({
   args: {},
   handler: async (ctx) => {

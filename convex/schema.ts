@@ -1467,6 +1467,8 @@ export default defineSchema({
     /** ~100-word AI summary of the file (góp ý tập huấn 2026-12-21, convex/ai.ts runClaude). */
     aiSummary: v.optional(v.string()),
     aiSummaryAt: v.optional(v.number()),
+    /** Hồ sơ công khai tab (recordCategories key) of a Công khai entry; none = "Chưa phân loại". */
+    recordCategory: v.optional(v.string()),
     shareCount: v.optional(v.number()),
     publicBy: v.optional(v.string()),
     publicAt: v.optional(v.number()),

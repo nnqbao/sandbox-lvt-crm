@@ -114,3 +114,8 @@
 .ai-form label { display: grid; gap: 4px; color: var(--lvt-ink-soft); font-size: 14px; font-weight: 700; }
 .ai-form select, .ai-form input { min-height: 40px; padding: 0 10px; border: 1px solid var(--lvt-line); border-radius: 8px; background: var(--lvt-paper); color: var(--lvt-ink); font: inherit; font-size: 14px; font-weight: 400; }
 .ai-heading { margin: 8px 0 0; color: var(--lvt-navy); font-size: 17px; }
+.rc-pick-list { display: grid; gap: 4px; max-height: min(50vh, 420px); margin: 8px 0 0; padding: 0; overflow-y: auto; list-style: none; }
+.rc-pick-list label { display: grid; grid-template-columns: auto 1fr; gap: 10px; align-items: start; padding: 8px 10px; border-radius: 8px; font-size: 14px; cursor: pointer; }
+.rc-pick-list label:hover { background: var(--lvt-surface-muted); }
+.rc-pick-list small { display: block; color: var(--lvt-muted); font-size: 12px; }
+.rc-pick-list input { width: 16px; height: 16px; margin-top: 3px; }

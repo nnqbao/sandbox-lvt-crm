@@ -175,7 +175,7 @@ test('Sổ văn bản chia sẻ (góp ý tập huấn 2026-12-21): văn thư sha
   assert.match(read('src/main.jsx'), /<RegisterPage sharedOnly=\{!session\.canReadRegister\} \/>/);
 });
 
-test('Hồ sơ công khai tabs (góp ý tập huấn 2026-12-21): văn thư add / rename / reorder; only an empty tab can go', async () => {
+test('Hồ sơ công khai tabs (góp ý tập huấn 2026-12-21): văn thư add / rename / reorder / remove; hồ sơ from Sổ văn bản Công khai', async () => {
   const { mergeCategories, isRecordCategory } = await import('../convex/publicRecordsPolicy.ts');
   const tabs = mergeCategories([
     { key: 'minutes', name: 'Biên bản', order: 0, active: true },
@@ -191,6 +191,11 @@ test('Hồ sơ công khai tabs (góp ý tập huấn 2026-12-21): văn thư add 
     const body = src.slice(src.indexOf(`export const ${fn} = mutation`));
     assert.match(body.slice(0, 300), /await writerOrThrow\(ctx\)/, fn);
   }
-  assert.match(src, /if \(used\) throw new ConvexError\(RECORDS_CATEGORY_NOT_EMPTY\)/);
-  assert.match(src, /await assertCategoryActive\(ctx, input\.category\);/);
+  // Góp ý tập huấn 2026-12-21: removing a tab moves its hồ sơ to "Chưa phân loại".
+  assert.match(src, /if \(row\.recordCategory !== args\.key\) continue;\s*await ctx\.db\.patch\(row\._id, \{ recordCategory: undefined \}\);/);
+  // Hồ sơ come only from Sổ văn bản entries marked Công khai; "Thêm hồ sơ" picks them into a tab.
+  const assign = src.slice(src.indexOf('export const assignToCategory'));
+  assert.match(assign, /await writerOrThrow\(ctx\)/);
+  assert.match(assign, /if \(!row \|\| !row\.active \|\| !row\.isPublic\) throw new Error\(RECORDS_INVALID\)/);
+  assert.doesNotMatch(read('src/register/RecordsPage.jsx'), /publicRecords\.create(?!Category)/, 'no new hồ sơ from this menu');
 });
