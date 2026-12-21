@@ -30,7 +30,7 @@ export default function AssistantWidget() {
   const [input, setInput] = useState('');
   const [busy, setBusy] = useState(false);
   const [messages, setMessages] = useState([
-    { from: 'bot', parts: [{ text: 'Chào bạn! Tôi là trợ lý của Lê Văn Tám DMS. Bạn có thể hỏi lịch công tác, công việc, thực đơn, lỗi được ghi nhận của mình, hoặc cách dùng các menu.' }] },
+    { from: 'bot', parts: [{ text: 'Chào bạn! Mình là Clicky, trợ lý của Lê Văn Tám DMS. Bạn có thể hỏi lịch công tác, công việc, thực đơn, lỗi được ghi nhận của mình, hoặc cách dùng các menu.' }] },
   ]);
   const listRef = useRef(null);
 
@@ -102,6 +102,7 @@ export default function AssistantWidget() {
       }
       return reply(parts);
     }
+    if (intent.startsWith('work_')) return reply(await workStatusAnswer(intent.slice(5), period, label));
     const topics = searchGuide(question, guideIndex);
     if (!topics.length) return reply([{ text: OFF_TOPIC_REPLY }]);
     const [best, ...more] = topics;
@@ -111,6 +112,50 @@ export default function AssistantWidget() {
       { link: { href: `/huong-dan/bai/${best.id}.html`, label: 'Xem hướng dẫn đầy đủ', external: true } },
       ...(more.length ? [{ text: 'Có thể bạn cũng cần:' }, { links: more.map((t) => ({ href: `/huong-dan/bai/${t.id}.html`, label: t.title, external: true })) }] : []),
     ]);
+  };
+
+  /** Counts of the person's work by status (góp ý 2026-12-21): chờ duyệt / quá hạn / đã duyệt / bị trả lại. */
+  const workStatusAnswer = async (status, period, label) => {
+    let work;
+    try {
+      work = await convex.query(anyApi.work.listMine, {});
+    } catch {
+      return [{ text: 'Tài khoản của bạn không dùng menu Công việc.' }];
+    }
+    const tasks = work.myTasks || [];
+    // A period ("tuần này", "tháng này") narrows by deadline; no period = all the work assigned to you.
+    const inPeriod = (task) => period.single && period.label === 'hôm nay' ? true : task.deadline >= period.start && task.deadline <= period.end;
+    const scope = period.single && period.label === 'hôm nay' ? '' : ` ${label}`;
+    const pick = {
+      pending: (t) => t.status === 'pending_completion',
+      overdue: (t) => t.status === 'overdue' || (t.status === 'rejected_completion' && t.deadline < todayVn()),
+      done: (t) => t.status === 'completed' || t.status === 'completed_late',
+      returned: (t) => t.status === 'rejected_completion',
+    }[status];
+    const rows = tasks.filter((t) => pick(t) && inPeriod(t)).sort((a, b) => a.deadline.localeCompare(b.deadline));
+    const titles = {
+      pending: `Bạn có ${rows.length} công việc đã nộp đang chờ duyệt${scope}.`,
+      overdue: `Bạn có ${rows.length} công việc quá hạn chưa hoàn thành${scope}.`,
+      done: `Bạn có ${rows.length} công việc đã được duyệt hoàn thành${scope}.`,
+      returned: `Bạn có ${rows.length} công việc bị trả lại cần nộp lại${scope}.`,
+    };
+    /** @type {Array<any>} */
+    const parts = [{ text: titles[status] }];
+    if (rows.length) parts.push({ list: rows.slice(0, 10).map((t) => `${t.content} · hạn ${dmy(t.deadline)}`) });
+    if (rows.length > 10) parts.push({ text: `… và ${rows.length - 10} việc khác.` });
+    if (status === 'pending') {
+      const toDecide = (work.approvals || []).filter((d) => d.awaitingMyDecision).length;
+      const toReview = (work.pendingCompletionReviews || []).length;
+      if (toDecide || toReview) {
+        parts.push({ text: 'Đang chờ bạn duyệt:' });
+        parts.push({ list: [
+          ...(toDecide ? [`${toDecide} công việc Văn thư gửi chờ bạn duyệt`] : []),
+          ...(toReview ? [`${toReview} bài nộp hoàn thành chờ bạn duyệt`] : []),
+        ] });
+      }
+    }
+    parts.push({ link: { href: '/cong-viec', label: 'Mở Công việc' } });
+    return parts;
   };
 
   const ask = async (text) => {
@@ -141,7 +186,7 @@ export default function AssistantWidget() {
       {open ? (
         <section className="lvt-bot-panel" role="dialog" aria-label="Trợ lý Lê Văn Tám DMS">
           <header>
-            <strong>Trợ lý Lê Văn Tám DMS</strong>
+            <span className="lvt-bot-title"><img src="/assets/clicky.webp" alt="" width="28" height="25" /><strong>Trợ lý Lê Văn Tám DMS</strong></span>
             <button type="button" onClick={() => setOpen(false)} aria-label="Đóng trợ lý">×</button>
           </header>
           <div className="lvt-bot-messages" ref={listRef} aria-live="polite">
@@ -160,12 +205,8 @@ export default function AssistantWidget() {
         </section>
       ) : null}
       <button type="button" className="lvt-bot-toggle" onClick={() => setOpen((v) => !v)} aria-label={open ? 'Đóng trợ lý' : 'Mở trợ lý'} aria-expanded={open}>
-        {open ? '×' : (
-          <svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-            <path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12Z" />
-            <path d="M8.5 11h.01M12 11h.01M15.5 11h.01" />
-          </svg>
-        )}
+        {/* Clicky, the VSC mascot (vscgroup.vn brand guidelines), owner request 2026-12-21. */}
+        {open ? '×' : <img src="/assets/clicky.webp" alt="" width="44" height="39" />}
       </button>
     </div>
   );

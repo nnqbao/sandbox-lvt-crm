@@ -45,3 +45,15 @@ test('Trợ lý: tuần này / tuần sau / tháng này periods', async () => {
   assert.equal(detectIntent('tuần này tôi có gì'), 'day');
   assert.match(read('convex/assistant.ts'), /\(Date\.parse\(last\) - Date\.parse\(first\)\) \/ 86400000 > 62/, 'a period is at most about two months');
 });
+
+test('Trợ lý: "có việc nào chờ duyệt / quá hạn / đã duyệt" counts work by status, "làm sao duyệt" stays a how-to', () => {
+  assert.equal(detectIntent('có việc nào đang chờ duyệt ko'), 'work_pending');
+  assert.equal(detectIntent('có bao nhiêu việc quá hạn'), 'work_overdue');
+  assert.equal(detectIntent('tháng này tôi có bao nhiêu việc đã duyệt'), 'work_done');
+  assert.equal(detectIntent('có việc nào bị trả lại không'), 'work_returned');
+  assert.equal(detectIntent('làm sao duyệt công việc'), 'help');
+  assert.equal(detectIntent('duyệt hoàn thành ở đâu'), 'help');
+  const widget = read('src/assistant/AssistantWidget.jsx');
+  assert.match(widget, /pending: \(t\) => t\.status === 'pending_completion'/);
+  assert.match(widget, /\(work\.approvals \|\| \[\]\)\.filter\(\(d\) => d\.awaitingMyDecision\)/);
+});

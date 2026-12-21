@@ -68,6 +68,18 @@ export function detectDate(text, today) {
 const HOW_TO = / (lam sao|lam the nao|the nao|cach|huong dan|o dau|nhu the nao|muon|lam gi de|bang cach) /;
 const has = (t, re) => re.test(` ${t} `);
 
+/** Status asked about in a work question: pending (chờ duyệt) / overdue / done / returned, else ''. */
+export function workStatusOf(text) {
+  const t = fold(text);
+  const asks = has(t, / (co|nao|bao nhieu|may|nhung|gi|ko|khong|chua) /) || has(t, / (viec|cong viec) /);
+  if (!asks) return '';
+  if (has(t, / (bi tra lai|tra lai|tra ve|chua dat) /)) return 'returned';
+  if (has(t, / (cho duyet|dang cho|chua duyet) /)) return 'pending';
+  if (has(t, / (qua han|tre han|tre hen|het han) /)) return 'overdue';
+  if (has(t, / (da duyet|duoc duyet|da hoan thanh|hoan thanh|da xong|lam xong) /)) return 'done';
+  return '';
+}
+
 /**
  * Intent of a question: greeting / thanks / menu / fault / duty / work / todo / day (everything of a
  * day) / help (how to use a menu) / unknown. Data intents win unless it reads as "how do I…".
@@ -78,6 +90,9 @@ export function detectIntent(text) {
   if (t.length <= 20 && has(t, / (xin chao|chao|hello|hi|alo) /)) return 'greeting';
   if (has(t, / (cam on|thank) /)) return 'thanks';
   if (has(t, / (ban la ai|ten gi|ban ten|ai vay|tro ly) /)) return 'about';
+  // "Có việc nào đang chờ duyệt / quá hạn / đã duyệt không?" → count by status (not the how-to guide).
+  const status = workStatusOf(t);
+  if (status && !has(t, HOW_TO)) return `work_${status}`;
   const howTo = has(t, HOW_TO) || has(t, / (tao|them|gui|nop|sua|xoa|doi|xuat|nhap|import|tai|bat|tat|duyet|chia se|cong khai) /) && !has(t, / (hom nay|ngay mai|hom qua|tuan nay|tuan sau|tuan toi|tuan truoc|thang nay|thang sau|thang truoc|co gi|co bi|co viec|co cong tac) /);
   if (!howTo) {
     if (has(t, / (thuc don|an gi|mon an|bua trua|com trua|mon gi) /)) return 'menu';
