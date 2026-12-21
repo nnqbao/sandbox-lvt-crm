@@ -142,7 +142,7 @@ test('every boarding function checks the actor on the server; writes on lớp/st
     if (name === 'myRole') continue;
     assert.match(body, /boardingActorOrThrow\(ctx\)/, `${name} authenticates`);
   }
-  const managerOnly = ['studentPicker', 'createClass', 'updateClass', 'removeClass', 'setClassStaff', 'addMembers', 'removeMember', 'moveMember', 'setFastingCalendar', 'importRoster'];
+  const managerOnly = ['createStudentInClass', 'studentPicker', 'createClass', 'updateClass', 'removeClass', 'setClassStaff', 'addMembers', 'removeMember', 'moveMember', 'setFastingCalendar', 'importRoster'];
   for (const name of managerOnly) {
     const body = exports.find(([, n]) => n === name)?.[3] || '';
     assert.match(body, /assertManager\(actor\)/, `${name} is Quản lý only`);
@@ -153,7 +153,13 @@ test('every boarding function checks the actor on the server; writes on lớp/st
   }
   assert.match(src, /if \(member\) throw new Error\(BOARDING_CLASS_HAS_STUDENTS\)/, 'a lớp with students cannot be deleted');
   assert.match(src, /if \(existing\) throw new Error\(BOARDING_STUDENT_ALREADY\)/, 'one lớp bán trú per student and year');
-  assert.doesNotMatch(src, /insert\("students"/, 'the import never creates students');
+  // Góp ý tập huấn 2026-12-21 (Lớp học hidden): students are created only by Quản lý, through the
+  // import (createMissing) or "Học sinh mới", always with a lớp chính for the school year.
+  assert.equal((src.match(/insert\("students"/g) || []).length, 1, 'one place creates students');
+  const create = src.slice(src.indexOf('async function createSchoolStudent'), src.indexOf('export const createStudentInClass'));
+  assert.match(create, /if \(!parsed \|\| !fullName \|\| fullName\.length > 120\) throw new Error\(BOARDING_STUDENT_INVALID\)/);
+  assert.match(create, /insert\("classEnrollments"/);
+  assert.match(src, /if \(!narrowed\.length && args\.createMissing && parseMainClass\(row\.className\)\)/);
 });
 
 test('allergy notes are the most visible thing on the Bán trú screens and in the Excel', () => {

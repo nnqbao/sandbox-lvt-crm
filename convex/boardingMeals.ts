@@ -849,11 +849,114 @@ export const setFastingCalendar = mutation({
 
 /* --------------------------- Excel import (school file) --------------------------- */
 
+/** "6/1", "Lớp 6-1" → { grade: 6, number: 1 }; null when it is not a lớp chính name. */
+function parseMainClass(value: string): { grade: number; number: number } | null {
+  const m = matchClassName(value).match(/^(\d{1,2})\/(\d{1,2})$/);
+  if (!m) return null;
+  const grade = Number(m[1]);
+  const number = Number(m[2]);
+  if (grade < 1 || grade > 12 || number < 1) return null;
+  return { grade, number };
+}
+
+/**
+ * Creates a student with their lớp chính for the school year (góp ý tập huấn 2026-12-21: Lớp học is
+ * hidden, Bán trú keeps the list and re-imports it every school year). The lớp chính is created when
+ * that year does not have it yet. Quản lý bán trú only (callers check).
+ */
+async function createSchoolStudent(
+  ctx: MutationCtx,
+  actor: Actor,
+  year: any,
+  input: { className: string; fullName: string; dateOfBirth?: string; gender?: string },
+  cache?: Map<string, string>,
+) {
+  const parsed = parseMainClass(input.className);
+  const fullName = String(input.fullName || "").normalize("NFC").replace(/\s+/g, " ").trim();
+  if (!parsed || !fullName || fullName.length > 120) throw new Error(BOARDING_STUDENT_INVALID);
+  const yearId = String(year._id);
+  const key = `${parsed.grade}/${parsed.number}`;
+  const now = Date.now();
+  let classId = cache?.get(key);
+  if (!classId) {
+    const existing = (await ctx.db.query("homeroomClasses").withIndex("by_year", (q) => q.eq("schoolYearId", yearId)).collect()).find(
+      (row) => matchClassName(row.name) === key,
+    );
+    if (existing) classId = String(existing._id);
+    else {
+      const [a, b] = String(year.name || "").split("-");
+      classId = String(
+        await ctx.db.insert("homeroomClasses", {
+          schoolYearId: yearId,
+          code: `${(a || "").slice(2)}${(b || "").slice(2)}-${parsed.grade}-${parsed.number}`,
+          name: `Lớp ${parsed.grade}-${parsed.number}`,
+          gradeLevel: parsed.grade,
+          status: "active",
+          createdBy: actor.userId,
+          createdAt: now,
+          updatedAt: now,
+        }),
+      );
+    }
+    cache?.set(key, classId);
+  }
+  let studentCode = "";
+  for (let i = 0; i < 5 && !studentCode; i += 1) {
+    const code = `BT${crypto.randomUUID().replace(/-/g, "").slice(0, 10).toUpperCase()}`;
+    if (!(await ctx.db.query("students").withIndex("by_code", (q) => q.eq("studentCode", code)).first())) studentCode = code;
+  }
+  const dob = /^\d{4}-\d{2}-\d{2}$/.test(String(input.dateOfBirth || "")) ? input.dateOfBirth : undefined;
+  const gender = /^n[ữu]/iu.test(String(input.gender || "").trim()) ? "Nữ" : /^nam/iu.test(String(input.gender || "").trim()) ? "Nam" : undefined;
+  const studentId = await ctx.db.insert("students", {
+    studentCode,
+    fullName,
+    dateOfBirth: dob,
+    gender,
+    status: "active",
+    createdBy: actor.userId,
+    createdAt: now,
+    updatedAt: now,
+  });
+  await ctx.db.insert("classEnrollments", {
+    studentId: String(studentId),
+    classId,
+    schoolYearId: yearId,
+    startDate: vietnamNow().today,
+    status: "active",
+    createdBy: actor.userId,
+    createdAt: now,
+    updatedAt: now,
+  });
+  return String(studentId);
+}
+
+/** Quản lý bán trú adds one new student straight into a lớp bán trú (họ tên + lớp chính). */
+export const createStudentInClass = mutation({
+  args: { classId: v.string(), fullName: v.string(), mainClass: v.string(), dateOfBirth: v.optional(v.string()), gender: v.optional(v.string()) },
+  handler: async (ctx, args) => {
+    const actor = await boardingActorOrThrow(ctx);
+    assertManager(actor);
+    const row = await classOrThrow(ctx, args.classId);
+    const year = await ctx.db.get(row.schoolYearId as any);
+    if (!year) throw new Error(BOARDING_YEAR_NOT_FOUND);
+    const studentId = await createSchoolStudent(ctx, actor, year, {
+      className: args.mainClass,
+      fullName: args.fullName,
+      dateOfBirth: args.dateOfBirth,
+      gender: args.gender,
+    });
+    await insertMember(ctx, actor, row, studentId);
+    await writeAudit(ctx, { actorUserId: actor.userId, action: "boarding.student_created", details: JSON.stringify({ classId: row._id, studentId }) });
+    return studentId;
+  },
+});
+
 const importRow = v.object({
   row: v.number(),
   className: v.string(),
   fullName: v.string(),
   dateOfBirth: v.string(),
+  gender: v.optional(v.string()),
   diet: v.string(),
   allergyNote: v.string(),
   review: v.boolean(),
@@ -879,6 +982,11 @@ export const importRoster = mutation({
     commit: v.boolean(),
     /** Write only these sheets (the browser commits the file a few sheets per call); all are still matched. */
     commitSheets: v.optional(v.array(v.string())),
+    /**
+     * Góp ý tập huấn 2026-12-21 (Lớp học hidden, the list lives in Bán trú): a student not found is
+     * created with their lớp chính for that school year. Older clients omit it and only match.
+     */
+    createMissing: v.optional(v.boolean()),
   },
   handler: async (ctx, args) => {
     const actor = await boardingActorOrThrow(ctx);
@@ -926,7 +1034,11 @@ export const importRoster = mutation({
     const boardingNameById = new Map(boardingClasses.map((row) => [String(row._id), row.name]));
 
     const seen = new Map<string, string>(); // studentId → sheet
+    const seenNew = new Map<string, string>(); // class|name|dob of a student to create → sheet
+    const createdStudents = new Map<string, string>(); // same key → new studentId (this call)
     const report = [];
+    const mainClassCache = new Map<string, string>(); // class key → homeroomClasses id (this year)
+    for (const row of classes) mainClassCache.set(matchClassName(row.name), String(row._id));
     let created = 0;
     let added = 0;
     for (const sheet of args.sheets) {
@@ -941,7 +1053,11 @@ export const importRoster = mutation({
         const narrowed = candidates.length > 1 && row.dateOfBirth ? candidates.filter((c) => c.dob === row.dateOfBirth) : candidates;
         let status: string;
         let studentId = "";
-        if (!narrowed.length) status = "not_found";
+        const newKey = `${matchClassName(row.className)}|${foldedName(row.fullName)}|${row.dateOfBirth}`;
+        if (!narrowed.length && args.createMissing && parseMainClass(row.className)) {
+          status = seenNew.has(newKey) ? "duplicate" : "new";
+          if (!seenNew.has(newKey)) seenNew.set(newKey, sheet.sheet);
+        } else if (!narrowed.length) status = "not_found";
         else if (narrowed.length > 1) status = "ambiguous";
         else {
           studentId = narrowed[0].studentId;
@@ -966,7 +1082,7 @@ export const importRoster = mutation({
         });
       }
       const writeThis = args.commit && (!args.commitSheets || args.commitSheets.includes(sheet.sheet));
-      if (writeThis && rows.some((row) => row.status === "ok")) {
+      if (writeThis && rows.some((row) => row.status === "ok" || row.status === "new")) {
         if (!target) {
           const clean = cleanClassInput({ name, room: sheet.room, gender: sheet.gender });
           const now = Date.now();
@@ -984,6 +1100,17 @@ export const importRoster = mutation({
           created += 1;
         }
         for (const row of rows) {
+          if (row.status === "new") {
+            const source = sheet.rows.find((r) => r.row === row.row)!;
+            const key = `${matchClassName(source.className)}|${foldedName(source.fullName)}|${source.dateOfBirth}`;
+            row.studentId = createdStudents.get(key) || (await createSchoolStudent(ctx, actor, year, source, mainClassCache));
+            createdStudents.set(key, row.studentId);
+            await insertMember(ctx, actor, target, row.studentId, { diet: row.diet, allergyNote: row.allergyNote });
+            memberOf.set(row.studentId, String(target._id));
+            row.status = "created";
+            added += 1;
+            continue;
+          }
           if (row.status !== "ok") continue;
           await insertMember(ctx, actor, target, row.studentId, { diet: row.diet, allergyNote: row.allergyNote });
           memberOf.set(row.studentId, String(target._id));

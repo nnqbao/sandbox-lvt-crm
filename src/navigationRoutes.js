@@ -76,7 +76,15 @@ const SUPREME_SETTINGS = Object.freeze([
  * @param {string} menuId
  * @param {{ canManageOperations?: boolean, menuAccess?: Record<string, string> | null, isNanny?: boolean, canSeeFeedback?: boolean, canReadRegister?: boolean, hasSharedRegister?: boolean, canReadRecords?: boolean }} [options]
  */
+/**
+ * Góp ý tập huấn 2026-12-21: the school keeps Lớp học / Điểm danh in another app, so both menus are
+ * hidden for everyone (data and server rules stay; a direct link falls back to the default page).
+ * The student list lives in Bán trú.
+ */
+export const RETIRED_MENUS = Object.freeze(['homeroom', 'attendance']);
+
 export function isPrimaryMenuVisible(menuId, { canManageOperations = false, menuAccess = {}, isNanny = false, canSeeFeedback = false, canReadRegister = false, hasSharedRegister = false, canReadRecords = false } = {}) {
+  if (RETIRED_MENUS.includes(menuId)) return false;
   // Góp ý: Ban giám hiệu 4–5★ and Administrator only (never by role alone: moderators do not see it).
   if (menuId === 'feedback') return Boolean(canSeeFeedback);
   // Sổ văn bản: văn thư (admin/mod) and Ban giám hiệu 4–5★ only (owner 2026-12-16).
