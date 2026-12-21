@@ -2,12 +2,13 @@ import React, { useEffect, useRef, useState } from 'react';
 import { useConvex } from 'convex/react';
 import { anyApi } from 'convex/server';
 import guideIndex from './guideIndex.json';
-import { OFF_TOPIC_REPLY, detectDate, detectIntent, searchGuide } from './assistantEngine.js';
+import { OFF_TOPIC_REPLY, detectIntent, detectPeriod, searchGuide } from './assistantEngine.js';
 import './assistant.css';
 
 const SUGGESTIONS = [
   'Hôm nay tôi có công tác gì?',
-  'Hôm nay tôi có công việc gì?',
+  'Tuần này tôi có công tác gì?',
+  'Tháng này tôi có công việc gì?',
   'Thực đơn hôm nay là gì?',
   'Hôm nay tôi có bị ghi nhận lỗi không?',
   'Làm sao tạo công việc?',
@@ -15,6 +16,9 @@ const SUGGESTIONS = [
 
 const todayVn = () => new Date(Date.now() + 7 * 3600 * 1000).toISOString().slice(0, 10);
 const dmy = (ymd) => `${ymd.slice(8, 10)}/${ymd.slice(5, 7)}/${ymd.slice(0, 4)}`;
+const dm = (ymd) => `${ymd.slice(8, 10)}/${ymd.slice(5, 7)}`;
+const WEEKDAYS = ['CN', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7'];
+const wdm = (ymd) => `${WEEKDAYS[new Date(`${ymd}T00:00:00Z`).getUTCDay()]} ${dm(ymd)}`;
 
 /**
  * Trợ lý (góp ý tập huấn 2026-12-21): a small chat at the bottom right. Answers come from rules and the
@@ -38,18 +42,29 @@ export default function AssistantWidget() {
 
   const answer = async (question) => {
     const intent = detectIntent(question);
-    const { date, label } = detectDate(question, todayVn());
+    const period = detectPeriod(question, todayVn());
+    const { start: date, end: endDate, single } = period;
+    // "hôm nay (21/12/2026)" or "tuần này (21/12 – 27/12)".
+    const label = single ? `${period.label} (${dmy(date)})` : `${period.label} (${dm(date)} – ${dm(endDate)})`;
     if (intent === 'greeting') return reply([{ text: 'Chào bạn! Bạn cần tôi tra giúp điều gì?' }]);
     if (intent === 'thanks') return reply([{ text: 'Rất vui được giúp bạn!' }]);
     if (intent === 'about') return reply([{ text: 'Tôi là trợ lý của Lê Văn Tám DMS: trả lời về lịch công tác, công việc, thực đơn, lỗi được ghi nhận của bạn và cách dùng các menu.' }]);
     if (['menu', 'fault', 'duty', 'todo', 'day', 'work'].includes(intent)) {
       const parts = [];
       const needDay = intent !== 'work';
-      const day = needDay ? await convex.query(anyApi.assistant.myDay, { date }) : null;
-      if (intent === 'menu') {
-        if (!day.menu || !(day.menu.normal || day.menu.buddhist || day.menu.catholic)) parts.push({ text: `Chưa có thực đơn bán trú ${label} (${dmy(date)}).` });
+      const day = needDay ? await convex.query(anyApi.assistant.myDay, { startDate: date, endDate }) : null;
+      if (intent === 'menu' && !single) {
+        if (!day.menus.length) parts.push({ text: `Chưa có thực đơn bán trú ${label}.` });
         else {
-          parts.push({ text: `Thực đơn bán trú ${label} (${dmy(date)}):` });
+          parts.push({ text: `Thực đơn bán trú ${label} (món bình thường):` });
+          parts.push({ list: day.menus.slice(0, 31).map((m) => `${wdm(m.date)}: ${m.normal || m.buddhist || '—'}${m.dessert ? ` · ${m.dessert}` : ''}`) });
+          parts.push({ link: { href: '/ban-tru', label: 'Xem đủ 3 thực đơn ở Bán trú' } });
+        }
+      }
+      if (intent === 'menu' && single) {
+        if (!day.menu || !(day.menu.normal || day.menu.buddhist || day.menu.catholic)) parts.push({ text: `Chưa có thực đơn bán trú ${label}.` });
+        else {
+          parts.push({ text: `Thực đơn bán trú ${label}:` });
           parts.push({ list: [
             `Bình thường: ${day.menu.normal || '—'}`,
             `Chay Phật giáo: ${day.menu.buddhist || '—'}`,
@@ -59,25 +74,26 @@ export default function AssistantWidget() {
         }
       }
       if (intent === 'fault') {
-        parts.push({ text: day.faults.length ? `Bạn có ${day.faults.length} lỗi được ghi nhận ${label} (${dmy(date)}):` : `Bạn không có lỗi nào được ghi nhận ${label} (${dmy(date)}).` });
-        if (day.faults.length) parts.push({ list: day.faults.map((f) => f.reason) }, { link: { href: '/ghi-nhan-loi', label: 'Mở Ghi nhận lỗi' } });
+        parts.push({ text: day.faults.length ? `Bạn có ${day.faults.length} lỗi được ghi nhận ${label}:` : `Bạn không có lỗi nào được ghi nhận ${label}.` });
+        if (day.faults.length) parts.push({ list: day.faults.map((f) => (single ? f.reason : `${wdm(f.date)}: ${f.reason}`)) }, { link: { href: '/ghi-nhan-loi', label: 'Mở Ghi nhận lỗi' } });
       }
       if (intent === 'duty' || intent === 'day') {
-        parts.push({ text: day.duties.length ? `Công tác của bạn ${label} (${dmy(date)}):` : `Bạn không có công tác nào ${label} (${dmy(date)}).` });
-        if (day.duties.length) parts.push({ list: day.duties.map((d) => [d.time, d.title, d.location].filter(Boolean).join(' · ')) });
+        parts.push({ text: day.duties.length ? `Công tác của bạn ${label} (${day.duties.length}):` : `Bạn không có công tác nào ${label}.` });
+        if (day.duties.length) parts.push({ list: day.duties.slice(0, 40).map((d) => [single ? '' : wdm(d.date), d.time, d.title, d.location].filter(Boolean).join(' · ')) });
+        if (day.duties.length > 40) parts.push({ link: { href: '/cong-tac', label: `Xem đủ ${day.duties.length} công tác ở Lịch công tác` } });
       }
       if (intent === 'todo' || intent === 'day') {
-        if (day.todos.length) parts.push({ text: `Việc riêng ${label}:` }, { list: day.todos.map((t) => `${t.done ? '✓ ' : ''}${t.title}`) });
+        if (day.todos.length) parts.push({ text: `Việc riêng ${label}:` }, { list: day.todos.map((t) => `${t.done ? '✓ ' : ''}${single || !t.dueAt ? '' : `${wdm(new Date(t.dueAt + 7 * 3600 * 1000).toISOString().slice(0, 10))}: `}${t.title}`) });
         else if (intent === 'todo') parts.push({ text: `Bạn không có việc riêng nào hạn ${label}.` });
       }
       if (intent === 'work' || intent === 'day') {
         try {
           const work = await convex.query(anyApi.work.listMine, {});
           const open = (work.myTasks || []).filter((task) => !['completed', 'completed_late', 'approved'].includes(task.status));
-          const due = open.filter((task) => task.deadline === date);
+          const due = open.filter((task) => task.deadline >= date && task.deadline <= endDate).sort((a, b) => a.deadline.localeCompare(b.deadline));
           const overdue = open.filter((task) => task.deadline < date);
           if (!due.length && !overdue.length) parts.push({ text: `Bạn không có công việc nào đến hạn ${label}.` });
-          if (due.length) parts.push({ text: `Công việc đến hạn ${label}:` }, { list: due.map((task) => task.content) });
+          if (due.length) parts.push({ text: `Công việc đến hạn ${label} (${due.length}):` }, { list: due.slice(0, 30).map((task) => (single ? task.content : `${wdm(task.deadline)}: ${task.content}`)) });
           if (overdue.length) parts.push({ text: `Công việc đã quá hạn chưa xong (${overdue.length}):` }, { list: overdue.slice(0, 5).map((task) => `${task.content} · hạn ${dmy(task.deadline)}`) });
           if (open.length) parts.push({ link: { href: '/cong-viec', label: `Mở Công việc (${open.length} việc chưa xong)` } });
         } catch {

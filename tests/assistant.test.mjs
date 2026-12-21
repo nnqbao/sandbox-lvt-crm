@@ -34,3 +34,14 @@ test('Trợ lý: how-to questions find the guide topic; off-topic chat gets the 
   assert.match(server, /withIndex\("by_target", \(q\) => q\.eq\("targetUserId", me\)/);
   assert.doesNotMatch(read('src/assistant/AssistantWidget.jsx'), /anyApi\.ai\b|runClaude/, 'never calls AI');
 });
+
+test('Trợ lý: tuần này / tuần sau / tháng này periods', async () => {
+  const { detectPeriod } = await import('../src/assistant/assistantEngine.js');
+  assert.deepEqual(detectPeriod('tuần này tôi có công tác gì', '2026-12-23'), { start: '2026-12-21', end: '2026-12-27', label: 'tuần này', single: false });
+  assert.equal(detectPeriod('tuần sau có họp gì', '2026-12-23').start, '2026-12-28');
+  assert.deepEqual(detectPeriod('tháng này có việc gì', '2026-12-23'), { start: '2026-12-01', end: '2026-12-31', label: 'tháng này', single: false });
+  assert.equal(detectPeriod('tháng sau', '2026-12-23').end, '2027-01-31');
+  assert.equal(detectPeriod('hôm nay', '2026-12-23').single, true);
+  assert.equal(detectIntent('tuần này tôi có gì'), 'day');
+  assert.match(read('convex/assistant.ts'), /\(Date\.parse\(last\) - Date\.parse\(first\)\) \/ 86400000 > 62/, 'a period is at most about two months');
+});

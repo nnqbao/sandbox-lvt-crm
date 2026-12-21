@@ -20,6 +20,36 @@ function shiftYmd(ymd, days) {
   return d.toISOString().slice(0, 10);
 }
 
+/**
+ * A period: "tuần này / tuần sau / tuần trước" (Monday–Sunday), "tháng này / tháng sau / tháng trước",
+ * else one day (detectDate). → { start, end, label, single }.
+ */
+export function detectPeriod(text, today) {
+  const t = ` ${fold(text)} `;
+  const week = t.match(/ tuan (nay|sau|toi|truoc) /);
+  if (week) {
+    const shift = week[1] === 'truoc' ? -7 : week[1] === 'nay' ? 0 : 7;
+    const wd = (new Date(`${today}T00:00:00Z`).getUTCDay() + 6) % 7;
+    const start = shiftYmd(today, shift - wd);
+    return { start, end: shiftYmd(start, 6), label: week[1] === 'nay' ? 'tuần này' : week[1] === 'truoc' ? 'tuần trước' : 'tuần sau', single: false };
+  }
+  const month = t.match(/ thang (nay|sau|toi|truoc) /);
+  if (month) {
+    const [y, m] = today.split('-').map(Number);
+    const offset = month[1] === 'truoc' ? -1 : month[1] === 'nay' ? 0 : 1;
+    const first = new Date(Date.UTC(y, m - 1 + offset, 1));
+    const last = new Date(Date.UTC(y, m + offset, 0));
+    return {
+      start: first.toISOString().slice(0, 10),
+      end: last.toISOString().slice(0, 10),
+      label: month[1] === 'nay' ? 'tháng này' : month[1] === 'truoc' ? 'tháng trước' : 'tháng sau',
+      single: false,
+    };
+  }
+  const day = detectDate(text, today);
+  return { start: day.date, end: day.date, label: day.label, single: true };
+}
+
 /** "hôm nay" (default), "ngày mai", "hôm qua", "ngày 25/12" → YYYY-MM-DD. */
 export function detectDate(text, today) {
   const t = ` ${fold(text)} `;
@@ -48,14 +78,14 @@ export function detectIntent(text) {
   if (t.length <= 20 && has(t, / (xin chao|chao|hello|hi|alo) /)) return 'greeting';
   if (has(t, / (cam on|thank) /)) return 'thanks';
   if (has(t, / (ban la ai|ten gi|ban ten|ai vay|tro ly) /)) return 'about';
-  const howTo = has(t, HOW_TO) || has(t, / (tao|them|gui|nop|sua|xoa|doi|xuat|nhap|import|tai|bat|tat|duyet|chia se|cong khai) /) && !has(t, / (hom nay|ngay mai|hom qua|co gi|co bi|co viec|co cong tac) /);
+  const howTo = has(t, HOW_TO) || has(t, / (tao|them|gui|nop|sua|xoa|doi|xuat|nhap|import|tai|bat|tat|duyet|chia se|cong khai) /) && !has(t, / (hom nay|ngay mai|hom qua|tuan nay|tuan sau|tuan toi|tuan truoc|thang nay|thang sau|thang truoc|co gi|co bi|co viec|co cong tac) /);
   if (!howTo) {
     if (has(t, / (thuc don|an gi|mon an|bua trua|com trua|mon gi) /)) return 'menu';
     if (has(t, / (ghi nhan loi|bi loi|vi pham|loi gi|bi ghi nhan|bi phat) /)) return 'fault';
     if (has(t, / (viec rieng|lich rieng|viec cua toi) /)) return 'todo';
     if (has(t, / (cong tac|lich cong tac|lich hop|cuoc hop|hop gi|di hop) /)) return 'duty';
     if (has(t, / (cong viec|viec duoc giao|nhiem vu|han chot|deadline|viec gi) /)) return 'work';
-    if (has(t, / (hom nay|ngay mai|hom qua) /) && has(t, / (co gi|lich|lam gi|ban gi) /)) return 'day';
+    if (has(t, / (hom nay|ngay mai|hom qua|tuan nay|tuan sau|tuan toi|tuan truoc|thang nay|thang sau|thang truoc) /) && has(t, / (co gi|lich|lam gi|ban gi) /)) return 'day';
   }
   return 'help';
 }
