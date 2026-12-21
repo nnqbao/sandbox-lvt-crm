@@ -168,6 +168,12 @@ async function mainClassNames(ctx: DbCtx, schoolYearId: string, studentIds: stri
   return out;
 }
 
+/** The Phân công slot of one row: stored kind, else (older rows) from the account role. */
+function rowKind(row: { kind?: string }, person?: { kind: "nanny" | "teacher" }): "nanny" | "teacher" {
+  if (row.kind === "nanny" || row.kind === "teacher") return row.kind;
+  return person?.kind || "teacher";
+}
+
 /** Name and Phân công slot (giáo viên phụ trách / bảo mẫu) of each assigned person. */
 async function staffPeople(ctx: DbCtx, userIds: string[]) {
   const out = new Map<string, { name: string; kind: "nanny" | "teacher" }>();
@@ -296,7 +302,7 @@ export const overview = query({
             .map((staff) => ({
               userId: String(staff.userId),
               name: people.get(String(staff.userId))?.name || "",
-              kind: people.get(String(staff.userId))?.kind || "teacher",
+              kind: rowKind(staff, people.get(String(staff.userId))),
             })),
         }))
         .sort((a, b) => a.name.localeCompare(b.name, "vi", { numeric: true })),
@@ -538,7 +544,7 @@ export const dayList = query({
     // a lớp nobody is assigned to keeps its own name.
     const teacherLabel = (classId: string, fallback: string) =>
       staffRows
-        .filter((staff) => String(staff.classId) === classId && staffKinds.get(String(staff.userId))?.kind === "teacher")
+        .filter((staff) => String(staff.classId) === classId && rowKind(staff, staffKinds.get(String(staff.userId))) === "teacher")
         .map((staff) => staffKinds.get(String(staff.userId))?.name || "")
         .filter(Boolean)
         .join(" – ") || fallback;
@@ -652,25 +658,49 @@ export const removeClass = mutation({
 
 /** Replace the people assigned to a lớp (giáo viên phụ trách and/or bảo mẫu, at least one). */
 export const setClassStaff = mutation({
-  args: { classId: v.string(), userIds: v.array(v.string()) },
+  args: {
+    classId: v.string(),
+    // Góp ý tập huấn 2026-12-21: the two groups are chosen from the same teachers.
+    teacherIds: v.optional(v.array(v.string())),
+    nannyIds: v.optional(v.array(v.string())),
+    /** Older clients: one list, slot from the account role. */
+    userIds: v.optional(v.array(v.string())),
+  },
   handler: async (ctx, args) => {
     const actor = await boardingActorOrThrow(ctx);
     assertManager(actor);
     const row = await classOrThrow(ctx, args.classId);
-    const wanted = [...new Set(args.userIds.map((id) => id.trim()).filter(Boolean))];
-    if (!wanted.length) throw new Error(BOARDING_STAFF_REQUIRED);
-    if (wanted.length > 10) throw new Error(BOARDING_STAFF_INVALID);
-    const allowed = new Set((await staffCandidates(ctx)).map((user) => user._id));
-    if (wanted.some((id) => !allowed.has(id))) throw new Error(BOARDING_STAFF_INVALID);
+    const clean = (ids?: string[]) => [...new Set((ids || []).map((id) => id.trim()).filter(Boolean))];
+    const candidates = await staffCandidates(ctx);
+    const wanted = new Map<string, "teacher" | "nanny">();
+    if (args.teacherIds || args.nannyIds) {
+      for (const id of clean(args.teacherIds)) wanted.set(id, "teacher");
+      // Someone ticked in both groups of the same lớp counts as giáo viên phụ trách.
+      for (const id of clean(args.nannyIds)) if (!wanted.has(id)) wanted.set(id, "nanny");
+    } else {
+      for (const id of clean(args.userIds)) wanted.set(id, candidates.find((user) => user._id === id)?.kind || "teacher");
+    }
+    if (!wanted.size) throw new Error(BOARDING_STAFF_REQUIRED);
+    if (wanted.size > 20) throw new Error(BOARDING_STAFF_INVALID);
+    const allowed = new Set(candidates.map((user) => user._id));
+    if ([...wanted.keys()].some((id) => !allowed.has(id))) throw new Error(BOARDING_STAFF_INVALID);
     const current = await ctx.db.query("boardingClassStaff").withIndex("by_class", (q) => q.eq("classId", String(row._id))).collect();
-    for (const staff of current) if (!wanted.includes(String(staff.userId))) await ctx.db.delete(staff._id);
+    for (const staff of current) {
+      const kind = wanted.get(String(staff.userId));
+      if (!kind) await ctx.db.delete(staff._id);
+      else if (staff.kind !== kind) await ctx.db.patch(staff._id, { kind });
+    }
     const now = Date.now();
-    for (const userId of wanted) {
+    for (const [userId, kind] of wanted) {
       if (!current.some((staff) => String(staff.userId) === userId)) {
-        await ctx.db.insert("boardingClassStaff", { classId: String(row._id), userId, createdBy: actor.userId, createdAt: now });
+        await ctx.db.insert("boardingClassStaff", { classId: String(row._id), userId, kind, createdBy: actor.userId, createdAt: now });
       }
     }
-    await writeAudit(ctx, { actorUserId: actor.userId, action: "boarding.class_staff_set", details: JSON.stringify({ classId: row._id, userIds: wanted }) });
+    await writeAudit(ctx, {
+      actorUserId: actor.userId,
+      action: "boarding.class_staff_set",
+      details: JSON.stringify({ classId: row._id, teachers: [...wanted].filter(([, k]) => k === "teacher").length, nannies: [...wanted].filter(([, k]) => k === "nanny").length }),
+    });
   },
 });
 
@@ -1274,7 +1304,7 @@ async function teacherLabels(ctx: DbCtx, classes: any[]) {
   const out = new Map<string, string>();
   for (const row of classes) {
     const names = staffRows
-      .filter((staff) => String(staff.classId) === String(row._id) && people.get(String(staff.userId))?.kind === "teacher")
+      .filter((staff) => String(staff.classId) === String(row._id) && rowKind(staff, people.get(String(staff.userId))) === "teacher")
       .map((staff) => people.get(String(staff.userId))?.name || "")
       .filter(Boolean);
     out.set(String(row._id), names.join(" – ") || row.name);

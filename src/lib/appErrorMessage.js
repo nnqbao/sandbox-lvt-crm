@@ -118,6 +118,7 @@ export function messageFor(error) {
     INVALID_CREDENTIALS: 'Email/tên đăng nhập hoặc mật khẩu không đúng.',
     'Invalid credentials': 'Email/tên đăng nhập hoặc mật khẩu không đúng.',
     INVALID_EMAIL: 'Email không hợp lệ. Giáo viên, nhân viên đăng nhập bằng email; riêng Bảo mẫu dùng tên đăng nhập.',
+    NANNY_ROLE_RETIRED: 'Không tạo tài khoản Bảo mẫu nữa: bảo mẫu là giáo viên của trường. Chọn giáo viên làm bảo mẫu ở Bán trú → Phân công.',
     INVALID_USERNAME: 'Bảo mẫu đăng nhập bằng tên đăng nhập: 3–32 ký tự, chỉ chữ thường không dấu và số, không khoảng trắng hay ký tự đặc biệt (ví dụ: nguyenthilan).',
     PASSWORD_RESET_USERNAME: 'Tài khoản đăng nhập bằng tên đăng nhập không nhận được email. Vui lòng nhờ quản trị đặt lại mật khẩu.',
     INVALID_ROLE: 'Vai trò chỉ được chọn Administrator, Moderator hoặc User.',

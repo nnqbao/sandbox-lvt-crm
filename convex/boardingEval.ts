@@ -140,7 +140,15 @@ export const summary = query({
         isNanny: isNannyRole(user.role),
         // Can receive a new violation now: active Bảo mẫu or someone in this year's Phân công.
         canScore: user.status === "active" && (isNannyRole(user.role) || staff.some((row) => String(row.userId) === userId)),
-        staffKind: isNannyRole(user.role) ? "nanny" : staff.some((row) => String(row.userId) === userId) ? "teacher" : "",
+        // Phân công slot(s) this year (row kind; older rows from the role): teacher, nanny or both.
+        staffKind: (() => {
+          const kinds = new Set(
+            staff.filter((row) => String(row.userId) === userId).map((row) => (row.kind === "nanny" || (!row.kind && isNannyRole(user.role)) ? "nanny" : "teacher")),
+          );
+          if (kinds.size === 2) return "both";
+          if (kinds.size === 1) return [...kinds][0];
+          return isNannyRole(user.role) ? "nanny" : "";
+        })(),
         classes: staff.filter((row) => String(row.userId) === userId).map((row) => classNames.get(String(row.classId)) || "").filter(Boolean),
         counts,
         events: mine.length,

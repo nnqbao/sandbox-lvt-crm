@@ -30,6 +30,8 @@ import {
   normalizeEmail,
   resolveUserMenuAccess,
   SYSTEM_ROLES,
+  ASSIGNABLE_ROLES,
+  NANNY_ROLE_RETIRED,
 } from "./lib";
 import { publicSessionUser } from "./userAvatarPolicy";
 import { syncDutiesForUnit } from "./unitRoster";
@@ -213,7 +215,7 @@ export const bootstrap = query({
       departments,
       permissionGroups,
       positions,
-      systemRoles: SYSTEM_ROLES,
+      systemRoles: ASSIGNABLE_ROLES,
     };
   },
 });
@@ -473,6 +475,7 @@ export const create = action({
     const actorId = await authUserIdOrThrow(ctx);
     await ctx.runQuery(internal.users.requireAdmin, { permission: "users:write" });
     const input = cleanUserInput(args);
+    if (input.role === "nanny") throw new ConvexError(NANNY_ROLE_RETIRED);
     assertPasswordLength(args.temporaryPassword, "TEMP_PASSWORD_TOO_SHORT");
 
     if (await ctx.runQuery(internal.users.byEmail, { email: input.email })) {
@@ -550,6 +553,8 @@ export const update = action({
     const target = await ctx.runQuery(internal.users.byId, { id: args.id });
     if (!target) throw new Error("USER_NOT_FOUND");
     const input = cleanUserInput(args);
+    // Only a legacy Bảo mẫu account may keep the role; nobody new becomes one.
+    if (input.role === "nanny" && target.role !== "nanny") throw new ConvexError(NANNY_ROLE_RETIRED);
 
     const duplicateEmail = await ctx.runQuery(internal.users.byEmail, { email: input.email });
     if (duplicateEmail && duplicateEmail._id !== target._id) throw new ConvexError("EMAIL_TAKEN");

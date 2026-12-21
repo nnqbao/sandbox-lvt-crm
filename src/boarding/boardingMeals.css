@@ -304,3 +304,4 @@
 .bt-menu-month td small { display: block; color: var(--lvt-muted); font-size: 12px; }
 .bt-menu-month .bt-menu-cell { white-space: pre-line; }
 .bt-menu-month tr.is-today td { background: var(--lvt-success-bg); }
+.bt-check-list label.is-disabled { opacity: .55; }

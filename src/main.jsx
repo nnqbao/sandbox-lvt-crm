@@ -1411,7 +1411,8 @@ function UserFormFields({ form, setForm, editing, departments, positions, groups
             }));
           }}
         >
-          {systemRoles.map((role) => (
+          {/* Bảo mẫu is no longer assigned (góp ý tập huấn 2026-12-21); a legacy account still shows its role. */}
+          {[...systemRoles.filter((role) => role.key !== 'nanny'), ...(form.role === 'nanny' ? [{ key: 'nanny', name: 'Bảo mẫu (vai trò cũ)' }] : [])].map((role) => (
             <option key={role.key} value={role.key}>
               {role.name}
             </option>

@@ -46,7 +46,10 @@ test('Phân công: giáo viên phụ trách vs bảo mẫu by role, at least one
   assert.equal(boardingStaffKind('user'), 'teacher');
   assert.equal(boardingStaffKind('moderator'), 'teacher');
   const meals = read('convex/boardingMeals.ts');
-  assert.match(meals, /if \(!wanted\.length\) throw new Error\(BOARDING_STAFF_REQUIRED\)/);
+  assert.match(meals, /if \(!wanted\.size\) throw new Error\(BOARDING_STAFF_REQUIRED\)/);
+  // Góp ý tập huấn 2026-12-21: the slot is stored per row; both groups come from the same teachers.
+  assert.match(meals, /for \(const id of clean\(args\.teacherIds\)\) wanted\.set\(id, "teacher"\);/);
+  assert.match(meals, /function rowKind\(/);
   assert.match(meals, /user\.role === "nanny"\) return true;\s*if \(user\.role !== "user"\) return false;/);
   const evalSource = read('convex/boardingEval.ts');
   assert.match(evalSource, /filter\(\(user\) => isNannyRole\(user\.role\)\)/);
@@ -78,4 +81,13 @@ test('Đánh giá keeps anyone already scored or reviewed; Kỳ bán trú and C�
   assert.match(boarding, /user\.status === "active" && isStaffDirectoryUser\(user\)/);
   assert.match(read('src/boarding/BoardingPage.jsx'), /isNanny \? \[\] : \[\['participants'/);
   assert.match(read('src/navigationRoutes.js'), /if \(menuId === 'work'\) return !isNanny;/);
+});
+
+test('góp ý tập huấn 2026-12-21: no new Bảo mẫu accounts; a legacy one keeps its role', () => {
+  const read2 = (f) => readFileSync(new URL(`../${f}`, import.meta.url), 'utf8');
+  const users = read2('convex/users.ts');
+  assert.match(users, /if \(input\.role === "nanny"\) throw new ConvexError\(NANNY_ROLE_RETIRED\);/);
+  assert.match(users, /if \(input\.role === "nanny" && target\.role !== "nanny"\) throw new ConvexError\(NANNY_ROLE_RETIRED\);/);
+  assert.match(users, /systemRoles: ASSIGNABLE_ROLES/);
+  assert.match(read2('convex/lib.ts'), /ASSIGNABLE_ROLES = SYSTEM_ROLES\.filter\(\(role\) => role\.key !== "nanny"\)/);
 });

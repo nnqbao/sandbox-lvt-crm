@@ -12,7 +12,7 @@ import { DECISION_LABELS, buildEvalSheet, groupsOf, styleEvalSheet } from './boa
 
 
 /** Góp ý tập huấn 2026-12-21: Đánh giá covers giáo viên phụ trách as well as bảo mẫu. */
-const STAFF_KIND_LABELS = { nanny: 'Bảo mẫu', teacher: 'GV phụ trách' };
+const STAFF_KIND_LABELS = { nanny: 'Bảo mẫu', teacher: 'GV phụ trách', both: 'GV phụ trách · Bảo mẫu' };
 
 function fold(text) {
   return String(text || '').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/g, 'd').toLowerCase();

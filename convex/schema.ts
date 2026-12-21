@@ -211,6 +211,11 @@ export default defineSchema({
   boardingClassStaff: defineTable({
     classId: v.string(),
     userId: v.string(),
+    /**
+     * "teacher" (giáo viên phụ trách) | "nanny" (bảo mẫu) — góp ý tập huấn 2026-12-21: both are teachers,
+     * one person may be phụ trách of one lớp and bảo mẫu of others. Older rows: derived from the role.
+     */
+    kind: v.optional(v.string()),
     createdBy: v.string(),
     createdAt: v.number(),
   })
