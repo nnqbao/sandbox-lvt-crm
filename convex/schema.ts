@@ -632,6 +632,8 @@ export default defineSchema({
     submittedAt: v.optional(v.number()),
     /** Set when the system approved it at 18:00 (convex/autoApprovePolicy.ts); locks like an approval. */
     autoApprovedAt: v.optional(v.number()),
+    /** "bgh" | "department" | "unit" — who it comes from, for Việc được giao (assignmentPolicy.workSourceKind). */
+    sourceKind: v.optional(v.string()),
     /** Per-approver decisions of the current submission; reset on edit. */
     approvalDecisions: v.optional(
       v.array(
