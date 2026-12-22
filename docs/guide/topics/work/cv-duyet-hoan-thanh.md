@@ -10,7 +10,7 @@ Người có quyền duyệt xác nhận bài nộp đạt yêu cầu, chấm m�
 @video(cv-cong-viec "Duyệt kết quả hoàn thành")
 
 1. Đầu trang **Công việc** có khung **DUYỆT HOÀN THÀNH** liệt kê bài nộp đang chờ [[1]], kèm người nộp, hạn và lời nhắn. Bài nộp sau hạn có nhãn **Nộp trễ**.
-2. Bấm **Duyệt / Chưa duyệt** [[2]].
+2. Xem **File bằng chứng** (biểu tượng mắt để xem, mũi tên để tải; chỉ người nộp và người được duyệt mở được), rồi bấm **Duyệt / Chưa duyệt** [[2]].
 
 ![Hàng chờ duyệt hoàn thành: 1 bài nộp, 2 nút Duyệt / Chưa duyệt](cv-duyet-hoan-thanh)
 

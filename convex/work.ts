@@ -1141,6 +1141,7 @@ function completionView(item: any, userId: string, catalogData: any) {
     qualityPercent: row.qualityPercent ?? null,
     rejectionReason: row.rejectionReason || "",
     note: row.note || "",
+    evidenceFileName: row.driveFileId ? row.fileName || "bang-chung" : "",
     reviewedAt: row.reviewedAt || null,
     reviewerName: reviewer ? reviewer.name || reviewer.email || "—" : null,
   };
@@ -1326,6 +1327,36 @@ export const authorizeFileDownload = query({
       fileName: document.fileName,
       fileType: document.fileType,
       fileSize: document.fileSize,
+    };
+  },
+});
+
+/**
+ * File bằng chứng of one submission (owner 2026-12-22): only the submitter and whoever may approve that
+ * submission (completionReviewerIds). Not the văn thư who created the work, not other assignees.
+ */
+export const authorizeEvidenceDownload = query({
+  args: { workItemId: v.string(), userId: v.string() },
+  handler: async (ctx, args) => {
+    const access = await requireWorkAccess(ctx);
+    const id = ctx.db.normalizeId("workItems", args.workItemId);
+    const item = id ? await ctx.db.get(id) : null;
+    const documentId = item?.active ? ctx.db.normalizeId("officeDocuments", item.documentId) : null;
+    const document = documentId ? await ctx.db.get(documentId) : null;
+    if (!item || !isWorkReleased(document)) throw new Error("WORK_FILE_NOT_FOUND");
+    const actorId = String(access.user._id);
+    if (actorId !== args.userId) {
+      const reviewersOf = await completionReviewers(ctx, await catalog(ctx));
+      if (!reviewersOf(document, item, args.userId).has(actorId)) throw new Error("WORK_FILE_FORBIDDEN");
+    }
+    const row = completionForUser(item, args.userId);
+    if (!row?.driveFileId) throw new Error("WORK_FILE_NOT_FOUND");
+    return {
+      driveFileId: row.driveFileId,
+      driveChecksum: row.driveChecksum || null,
+      fileName: row.fileName || "bang-chung",
+      fileType: row.fileType || "",
+      fileSize: row.fileSize || 0,
     };
   },
 });
@@ -2033,6 +2064,7 @@ export const listAdmin = query({
           submittedAt: row.submittedAt,
           submittedLate: row.submittedLate,
           note: row.note || "",
+          evidenceFileName: row.driveFileId ? row.fileName || "bang-chung" : "",
           type: assignmentTypeOf(item),
           departmentName: workItemTargetName(item, catalogData),
           unitId: String(item.unitId || ""),
@@ -2776,6 +2808,7 @@ export const listMine = query({
               submittedAt: row.submittedAt,
               submittedLate: row.submittedLate,
               note: row.note || "",
+          evidenceFileName: row.driveFileId ? row.fileName || "bang-chung" : "",
               type: assignmentTypeOf(item),
               departmentName: workItemTargetName(item, catalogData),
               unitId: String(item.unitId || ""),
