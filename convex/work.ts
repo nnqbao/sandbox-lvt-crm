@@ -20,7 +20,7 @@ import {
   canCreateWorkDocuments,
   workSourceKind,
   type UnitLead,
-  canReviewWorkCompletion,
+  completionReviewerIds,
   canSeeArchivedWork,
   canSeeLiveWork,
   cleanWorkTitle,
@@ -31,7 +31,6 @@ import {
   opsCanAssignWorkToUser,
   opsWorkAssigneeError,
   workMenuBadgeCount,
-  shouldBypassWorkCompletionReview,
   workAssignmentPushUserIds,
   workListTitle,
 } from "./assignmentPolicy";
@@ -824,6 +823,42 @@ async function catalog(ctx: any) {
     documentTypes.map((item: any) => [String(item._id), item]),
   );
   return { users, activeUsers, departments, positions, documentTypes, units, departmentMap, unitMap, positionMap, documentTypeMap };
+}
+
+/** completionReviewerIds over the loaded catalog: (document, item, submitterId) → who may approve that submission. */
+async function completionReviewers(ctx: any, catalogData: any) {
+  const people = catalogData.activeUsers.map((user: any) => ({
+    _id: String(user._id),
+    positionLevel: activePositionLevel(user, catalogData.positions),
+    departmentId: user.departmentId,
+    isOps: isOperationalManagerRole(String(user.role || "")),
+  }));
+  const byId = new Map<string, any>(people.map((person: any) => [person._id, person]));
+  const roleById = new Map<string, string>(catalogData.users.map((user: any) => [String(user._id), String(user.role || "")]));
+  const headOf = (unitId: string) => {
+    const unit = catalogData.unitMap.get(String(unitId)) as any;
+    return unit?.active && unit.headUserId ? String(unit.headUserId) : "";
+  };
+  const headsByMember = new Map<string, string[]>();
+  for (const row of await ctx.db.query("unitMembers").collect()) {
+    const head = headOf(String(row.unitId));
+    if (!head) continue;
+    headsByMember.set(String(row.userId), [...(headsByMember.get(String(row.userId)) || []), head]);
+  }
+  return (document: any, item: any, userId: string) => {
+    const submitter = byId.get(String(userId)) || { _id: String(userId), positionLevel: 0, isOps: false };
+    return completionReviewerIds({
+      submitter,
+      createdBy: String(document.createdBy),
+      creatorIsOps: isOperationalManagerRole(roleById.get(String(document.createdBy)) || ""),
+      approverUserIds: document.approverUserIds || [],
+      unitHeadIds: [
+        ...(item.unitId ? [headOf(String(item.unitId))] : []),
+        ...(submitter.isOps ? headsByMember.get(submitter._id) || [] : []),
+      ].filter(Boolean),
+      users: people,
+    });
+  };
 }
 
 async function workUnitOptions(ctx: any, units: any[], activeUsers: any[], departmentScope: string | null) {
@@ -1975,17 +2010,15 @@ export const listAdmin = query({
         };
       }),
     );
+    const reviewersOf = await completionReviewers(ctx, catalogData);
     const pendingCompletionReviews = [];
     for (const item of activeWorkItems) {
       const document = activeDocuments.find(
         (row: any) => String(row._id) === String(item.documentId),
       );
       if (!document || !isWorkReleased(document)) continue;
-      if (!canReviewWorkCompletion({ actorUserId: String(actor.user._id), createdBy: String(document.createdBy) })) {
-        continue;
-      }
       for (const row of completionsOf(item)) {
-        if (row.status !== "pending_approval") continue;
+        if (row.status !== "pending_approval" || !reviewersOf(document, item, row.userId).has(String(actor.user._id))) continue;
         const person = catalogData.activeUsers.find(
           (user: any) => String(user._id) === String(row.userId),
         );
@@ -2250,7 +2283,7 @@ export const completePersonalTask = mutation({
     const late = task.deadline < todayInVietnam();
     const now = Date.now();
     const note = cleanCompletionNote(args.note);
-    const bypassReview = shouldBypassWorkCompletionReview(access.isAdmin, args.qualityPercent);
+    const bypassReview = access.isAdmin && args.qualityPercent !== undefined;
     if (access.isAdmin && args.qualityPercent === undefined) {
       throw new Error("QUALITY_PERCENT_REQUIRED");
     }
@@ -2364,7 +2397,9 @@ export const completeWorkItem = mutation({
 
     const late = item.deadline < todayInVietnam();
     const now = Date.now();
-    if (shouldBypassWorkCompletionReview(access.isAdmin, args.qualityPercent)) {
+    // Admin/mod score their own to-do only when nobody above them reviews it.
+    const reviewers = (await completionReviewers(ctx, catalogData))(document, item, String(access.user._id));
+    if (access.isAdmin && args.qualityPercent !== undefined && reviewers.has(String(access.user._id))) {
       const qualityPercent = assertQualityPercent(args.qualityPercent as number);
       const completions = upsertCompletion(item, {
         userId: String(access.user._id),
@@ -2418,7 +2453,8 @@ export const reviewWorkCompletion = mutation({
     if (!item?.active) throw new Error("WORK_ITEM_NOT_FOUND");
     const document = await ctx.db.get(item.documentId as Id<"officeDocuments">);
     if (!isWorkReleased(document)) throw new Error("WORK_NOT_APPROVED");
-    if (!canReviewWorkCompletion({ actorUserId: String(access.user._id), createdBy: String(document.createdBy) })) {
+    const reviewersOf = await completionReviewers(ctx, await catalog(ctx));
+    if (!reviewersOf(document, item, args.userId).has(String(access.user._id))) {
       throw new Error("WORK_COMPLETION_REVIEWER_REQUIRED");
     }
     const existing = completionForUser(item, args.userId);
@@ -2645,6 +2681,7 @@ export const listMine = query({
     );
 
     if (assignerMode === WORK_ASSIGNER_MODE_ADMIN_MOD) {
+      const reviewersOf = await completionReviewers(ctx, catalogData);
       const myWorkItems = [];
       for (const item of activeWorkItems) {
         const document = docsById.get(String(item.documentId));
@@ -2686,6 +2723,8 @@ export const listMine = query({
           unitId: String(item.unitId || ""),
           status: userItemStatus(item, String(access.user._id)),
           collectiveStatus: adminModItemStatus(item, members),
+          // Văn thư never approve: their work waits for BGH / tổ trưởng / trưởng phòng ban (completionReviewerIds).
+          reviewedByLeaders: !reviewersOf(document, item, String(access.user._id)).has(String(document.createdBy)),
           documentId: document._id,
           documentTitle: workListTitle(document),
           documentContent: document.content,
@@ -2721,11 +2760,8 @@ export const listMine = query({
       for (const item of activeWorkItems) {
         const document = docsById.get(String(item.documentId));
         if (!document || !isWorkReleased(document)) continue;
-        if (!canReviewWorkCompletion({ actorUserId: String(access.user._id), createdBy: String(document.createdBy) })) {
-          continue;
-        }
           for (const row of completionsOf(item)) {
-            if (row.status !== "pending_approval") continue;
+            if (row.status !== "pending_approval" || !reviewersOf(document, item, row.userId).has(String(access.user._id))) continue;
             const person = catalogData.activeUsers.find(
               (user: any) => String(user._id) === String(row.userId),
             );
@@ -2994,15 +3030,12 @@ export const badge = query({
           canApproveWorkDocument(document, String(access.user._id)),
         ).length;
     if (assignerMode === WORK_ASSIGNER_MODE_ADMIN_MOD) {
+      const reviewersOf = await completionReviewers(ctx, catalogData);
       for (const item of activeWorkItems) {
         const document = docsById.get(String(item.documentId));
         if (!document || !isWorkReleased(document)) continue;
-        if (!canReviewWorkCompletion({
-          actorUserId: String(access.user._id),
-          createdBy: String(document.createdBy),
-        })) continue;
         pendingApprovalCount += completionsOf(item).filter(
-          (row: any) => row.status === "pending_approval",
+          (row: any) => row.status === "pending_approval" && reviewersOf(document, item, row.userId).has(String(access.user._id)),
         ).length;
       }
     } else {

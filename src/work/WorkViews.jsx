@@ -653,7 +653,7 @@ function CompletionSubmitModal({ title, onClose, onSubmit, saving, documentTypes
         <button type="button" className="work-modal-close" onClick={onClose} aria-label="Đóng">×</button>
         <span className="work-kicker">Nộp công việc</span>
         <h3>{title}</h3>
-        <p className="work-modal-context">Đính kèm file bằng chứng hoàn thành rồi bấm Nộp. Có thể gửi thêm nội dung cho người giao. Người tạo việc sẽ đánh dấu hoàn thành.</p>
+        <p className="work-modal-context">Đính kèm file bằng chứng hoàn thành rồi bấm Nộp. Có thể gửi thêm nội dung cho người giao. Người có quyền duyệt sẽ đánh dấu hoàn thành.</p>
         <WorkFileDropzone
           file={file}
           label="Kéo thả tài liệu/hình vào đây"
@@ -1936,7 +1936,11 @@ function WorkUserViewBody({ focusTarget = null, reminderFailed = false }) {
                             </details>
                           ) : null}
                           {task.status === 'pending_completion' ? (
-                            <small className="work-overdue-note">Đang chờ người giao việc duyệt hoàn thành.</small>
+                            <small className="work-overdue-note">
+                              {task.reviewedByLeaders
+                                ? 'Đang chờ Ban Giám hiệu, tổ trưởng hoặc trưởng phòng ban duyệt hoàn thành.'
+                                : 'Đang chờ người giao việc duyệt hoàn thành.'}
+                            </small>
                           ) : null}
                           {task.status === 'completed_late' ? (
                             <small className="work-overdue-note">Đã hoàn thành trễ hạn — sẽ ghi nhận vào KPI.</small>
