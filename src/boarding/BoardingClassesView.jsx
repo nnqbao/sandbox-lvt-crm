@@ -5,13 +5,14 @@ import { messageFor } from '../lib/appErrorMessage';
 import BoardingModal from './BoardingModal.jsx';
 import BoardingClassDetail from './BoardingClassDetail.jsx';
 import BoardingImport from './BoardingImport.jsx';
-import { genderLabel } from './boardingMealLabels.js';
+import BoardingGenderBadge from './BoardingGenderBadge.jsx';
 
-const EMPTY_FORM = { name: '', room: '', gender: '', note: '' };
+const EMPTY_FORM = { nannies: [''], room: '', gender: '', note: '' };
 
 /**
- * Lớp bán trú. Quản lý bán trú sees every lớp and creates / edits / deletes them, assigns the
- * Nghiệp vụ users and adds students; Nghiệp vụ bán trú sees only the lớp assigned to them.
+ * Lớp bán trú. Quản lý bán trú sees every lớp and creates / edits / deletes them and adds students;
+ * a bảo mẫu sees only her own lớp. Owner 2026-12-22: one lớp = one bảo mẫu (she has no other lớp), named
+ * after her, all nam or all nữ, with a phòng ngủ fixed for the school year.
  * Regular classes are never shown here (owner: thầy Phong must not see them).
  */
 export default function BoardingClassesView({ schoolYearId, onSchoolYearChange }) {
@@ -22,13 +23,12 @@ export default function BoardingClassesView({ schoolYearId, onSchoolYearChange }
   const removeClass = useMutation(anyApi.boardingMeals.removeClass);
   const setClassStaff = useMutation(anyApi.boardingMeals.setClassStaff);
   const [openClassId, setOpenClassId] = useState('');
-  const [dialog, setDialog] = useState(null); // { kind: 'class' | 'staff' | 'delete' | 'import', item? }
+  const [dialog, setDialog] = useState(null); // { kind: 'class' | 'delete' | 'import', item? }
   const [form, setForm] = useState(EMPTY_FORM);
-  const [teacherIds, setTeacherIds] = useState([]);
-  const [nannyIds, setNannyIds] = useState([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [search, setSearch] = useState('');
+  const [genderFilter, setGenderFilter] = useState('');
   const [toast, setToast] = useState('');
 
   if (data === undefined) return <p className="bt-muted">Đang tải lớp bán trú…</p>;
@@ -63,15 +63,30 @@ export default function BoardingClassesView({ schoolYearId, onSchoolYearChange }
 
   const openClassForm = (item = null) => {
     setError('');
-    setForm(item ? { name: item.name, room: item.room, gender: item.gender, note: item.note } : EMPTY_FORM);
+    setForm(item ? { nannies: item.staff.length ? item.staff.map((s) => s.userId) : [''], room: item.room, gender: item.gender, note: item.note } : EMPTY_FORM);
     setDialog({ kind: 'class', item });
   };
+
+  const saveClass = async () => {
+    const { nannies, ...rest } = form;
+    const userIds = nannies.filter(Boolean);
+    const item = dialog.item;
+    if (!item) return createClass({ schoolYearId: yearId, userIds, ...rest });
+    await updateClass({ classId: item._id, ...rest });
+    // Always sent, so an older lớp also takes its bảo mẫu's name; a lớp still without one keeps its name.
+    if (userIds.length || item.staff.length) await setClassStaff({ classId: item._id, userIds });
+    return null;
+  };
+  const busyWith = new Map(
+    data.classes.filter((item) => item._id !== dialog?.item?._id).flatMap((item) => item.staff.map((s) => [s.userId, item.room || item.name])),
+  );
+  const setNanny = (index, userId) => setForm({ ...form, nannies: form.nannies.map((id, i) => (i === index ? userId : id)) });
 
   const q = search.trim().toLocaleLowerCase('vi');
   const classes = data.classes.filter(
     (item) =>
-      !q ||
-      `${item.name} ${item.room} ${item.staff.map((s) => s.name).join(' ')}`.toLocaleLowerCase('vi').includes(q),
+      (!genderFilter || item.gender === genderFilter) && (!q ||
+      `${item.name} ${item.room} ${item.staff.map((s) => s.name).join(' ')}`.toLocaleLowerCase('vi').includes(q)),
   );
   const totals = data.classes.reduce(
     (sum, item) => ({ students: sum.students + item.counts.total, chay: sum.chay + item.counts.chay }),
@@ -132,11 +147,21 @@ export default function BoardingClassesView({ schoolYearId, onSchoolYearChange }
         <input
           type="search"
           className="bt-search"
-          placeholder="Tìm lớp, phòng hoặc người phụ trách…"
+          placeholder="Tìm bảo mẫu hoặc phòng ngủ…"
           aria-label="Tìm lớp bán trú"
           value={search}
           onChange={(event) => setSearch(event.target.value)}
         />
+      ) : null}
+
+      {data.classes.length > 1 ? (
+        <div className="bt-gender-filter" role="group" aria-label="Lọc lớp nam, nữ">
+          {[['', 'Tất cả'], ['nam', 'NAM'], ['nu', 'NỮ']].map(([value, label]) => (
+            <button key={value || 'all'} type="button" className={`is-${value || 'all'}`} aria-pressed={genderFilter === value} onClick={() => setGenderFilter(value)}>
+              {label} <span>{value ? data.classes.filter((item) => item.gender === value).length : data.classes.length}</span>
+            </button>
+          ))}
+        </div>
       ) : null}
 
       {data.classes.length === 0 ? (
@@ -148,11 +173,12 @@ export default function BoardingClassesView({ schoolYearId, onSchoolYearChange }
       ) : (
         <ul className="bt-class-grid">
           {classes.map((item) => (
-            <li key={item._id} className="bt-class-card">
+            <li key={item._id} className={`bt-class-card is-${item.gender || 'none'}`}>
               <button type="button" className="bt-class-open" onClick={() => setOpenClassId(item._id)}>
+                <BoardingGenderBadge gender={item.gender} />
                 <strong>{item.name}</strong>
                 <span>
-                  {[item.room, genderLabel(item.gender)].filter(Boolean).join(' · ') || 'Chưa ghi phòng'}
+                  Phòng ngủ: <b>{item.room || 'chưa ghi'}</b>
                 </span>
                 <span className="bt-class-counts">
                   <b>{item.counts.total}</b> học sinh
@@ -163,35 +189,11 @@ export default function BoardingClassesView({ schoolYearId, onSchoolYearChange }
                     <span aria-hidden="true">⚠</span> {item.counts.allergy} em có lưu ý dị ứng
                   </span>
                 ) : null}
-                <span className="bt-class-staff">
-                  {item.staff.length
-                    ? [
-                        ['teacher', 'GV phụ trách'],
-                        ['nanny', 'Bảo mẫu'],
-                      ]
-                        .map(([kind, label]) => {
-                          const names = item.staff.filter((s) => (s.kind || 'teacher') === kind).map((s) => s.name);
-                          return names.length ? `${label}: ${names.join(', ')}` : '';
-                        })
-                        .filter(Boolean)
-                        .join(' · ')
-                    : 'Chưa phân công người phụ trách'}
-                </span>
+                {item.staff.length ? null : <span className="bt-class-staff bt-class-no-nanny">Chưa có bảo mẫu phụ trách</span>}
               </button>
               {canManage ? (
                 <div className="bt-class-actions">
                   <button type="button" onClick={() => openClassForm(item)}>Sửa</button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setError('');
-                      setTeacherIds(item.staff.filter((s) => (s.kind || 'teacher') === 'teacher').map((s) => s.userId));
-                      setNannyIds(item.staff.filter((s) => s.kind === 'nanny').map((s) => s.userId));
-                      setDialog({ kind: 'staff', item });
-                    }}
-                  >
-                    Phân công
-                  </button>
                   <button type="button" className="bt-danger" onClick={() => { setError(''); setDialog({ kind: 'delete', item }); }}>
                     Xóa
                   </button>
@@ -210,85 +212,46 @@ export default function BoardingClassesView({ schoolYearId, onSchoolYearChange }
           onClose={() => setDialog(null)}
           submitLabel={dialog.item ? 'Lưu' : 'Tạo lớp'}
           onSubmit={() =>
-            run(
-              () =>
-                dialog.item
-                  ? updateClass({ classId: dialog.item._id, ...form })
-                  : createClass({ schoolYearId: yearId, ...form }),
-              dialog.item ? 'Đã lưu lớp bán trú.' : 'Đã tạo lớp bán trú.',
-            )
+            run(saveClass, dialog.item ? 'Đã lưu lớp bán trú.' : 'Đã tạo lớp bán trú.')
           }
         >
-          <label className="bt-field">
-            Tên lớp bán trú
-            <input required maxLength={80} value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="Ví dụ: Cô Cần" />
-          </label>
+          {form.nannies.map((userId, index) => (
+            <label key={index} className="bt-field">
+              {index ? 'Bảo mẫu thứ hai' : 'Bảo mẫu phụ trách'}
+              <select required={index === 0 && !(dialog.item && !dialog.item.staff.length)} value={userId} onChange={(e) => setNanny(index, e.target.value)}>
+                <option value="">{index ? 'Không có' : 'Chọn bảo mẫu…'}</option>
+                {data.staffCandidates.map((user) => (
+                  <option key={user._id} value={user._id} disabled={busyWith.has(user._id) || form.nannies.some((id, i) => i !== index && id === user._id)}>
+                    {user.name}{busyWith.has(user._id) ? ` (đang phụ trách ${busyWith.get(user._id)})` : ''}
+                  </option>
+                ))}
+              </select>
+              {index ? null : <small>Tên lớp bán trú là tên bảo mẫu. Chưa thấy tên: thêm người đó ở Kỳ bán trú → Giáo viên tham gia.</small>}
+            </label>
+          ))}
+          {form.nannies.length === 1 ? (
+            <button type="button" className="bt-link-button" onClick={() => setForm({ ...form, nannies: [...form.nannies, ''] })}>
+              + Phòng có hai bảo mẫu
+            </button>
+          ) : null}
           <label className="bt-field">
             Phòng ngủ
-            <input maxLength={80} value={form.room} onChange={(e) => setForm({ ...form, room: e.target.value })} placeholder="Ví dụ: Lớp 7/6, Phòng BT4, Hội trường" />
+            <input required maxLength={80} value={form.room} onChange={(e) => setForm({ ...form, room: e.target.value })} placeholder="Ví dụ: P.16-7/6, BT4, Hội trường" />
+            <small>Cố định cả năm học.</small>
           </label>
-          <label className="bt-field">
-            Lớp nam / nữ
-            <select value={form.gender} onChange={(e) => setForm({ ...form, gender: e.target.value })}>
-              <option value="">Không phân biệt</option>
-              <option value="nam">Nam</option>
-              <option value="nu">Nữ</option>
-            </select>
-          </label>
+          <fieldset className="bt-field bt-gender-choice">
+            <legend>Lớp nam hay nữ?</legend>
+            {[['nam', 'NAM'], ['nu', 'NỮ']].map(([value, label]) => (
+              <label key={value} className={`is-${value}${form.gender === value ? ' is-chosen' : ''}`}>
+                <input required type="radio" name="boarding-gender" value={value} checked={form.gender === value} onChange={() => setForm({ ...form, gender: value })} />
+                {label}
+              </label>
+            ))}
+          </fieldset>
           <label className="bt-field">
             Ghi chú
             <textarea maxLength={500} rows={2} value={form.note} onChange={(e) => setForm({ ...form, note: e.target.value })} />
           </label>
-        </BoardingModal>
-      ) : null}
-
-      {dialog?.kind === 'staff' ? (
-        <BoardingModal
-          title="Phân công phụ trách"
-          subtitle={`${dialog.item.name} — người được chọn sẽ thấy lớp này, điểm danh và cập nhật phần ăn. Cần ít nhất một người.`}
-          busy={busy}
-          error={error}
-          onClose={() => setDialog(null)}
-          submitLabel="Lưu phân công"
-          onSubmit={() => run(() => setClassStaff({ classId: dialog.item._id, teacherIds, nannyIds }), 'Đã lưu phân công.')}
-        >
-          {/* Góp ý tập huấn 2026-12-21: bảo mẫu là giáo viên — both groups pick from the same teachers. */}
-          {[
-            ['teacher', 'Giáo viên phụ trách bán trú (giống GV chủ nhiệm)'],
-            ['nanny', 'Bảo mẫu bán trú (giống GV bộ môn)'],
-          ].map(([kind, label]) => {
-            const mine = kind === 'teacher' ? teacherIds : nannyIds;
-            const other = kind === 'teacher' ? nannyIds : teacherIds;
-            const setMine = kind === 'teacher' ? setTeacherIds : setNannyIds;
-            return (
-              <fieldset key={kind} className="bt-field">
-                <legend>{label} <small>({mine.length} đã chọn)</small></legend>
-                {data.staffCandidates.length === 0 ? (
-                  <p className="bt-muted">Chưa có thầy cô nào có quyền Nghiệp vụ / Quản lý bán trú (Thiết lập nhóm quyền, dòng Bán trú).</p>
-                ) : (
-                  <ul className="bt-check-list">
-                    {data.staffCandidates.map((user) => (
-                      <li key={user._id}>
-                        <label className={other.includes(user._id) ? 'is-disabled' : undefined}>
-                          <input
-                            type="checkbox"
-                            checked={mine.includes(user._id)}
-                            disabled={other.includes(user._id)}
-                            onChange={(e) =>
-                              setMine((ids) => (e.target.checked ? [...ids, user._id] : ids.filter((id) => id !== user._id)))
-                            }
-                          />
-                          <span>{user.name}</span>
-                          <small>{other.includes(user._id) ? (kind === 'teacher' ? 'đã chọn làm bảo mẫu lớp này' : 'đã chọn làm GV phụ trách lớp này') : user.email}</small>
-                        </label>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </fieldset>
-            );
-          })}
-          {teacherIds.length + nannyIds.length === 0 ? <p className="bt-muted">Chọn ít nhất một người: giáo viên phụ trách hoặc bảo mẫu.</p> : null}
         </BoardingModal>
       ) : null}
 
@@ -298,7 +261,7 @@ export default function BoardingClassesView({ schoolYearId, onSchoolYearChange }
           subtitle={
             dialog.item.counts.total
               ? `Lớp còn ${dialog.item.counts.total} học sinh: mở lớp, chuyển hoặc bỏ học sinh ra trước khi xóa.`
-              : 'Lớp không còn học sinh. Phân công phụ trách của lớp cũng bị xóa.'
+              : 'Lớp không còn học sinh. Phân công bảo mẫu của lớp cũng bị xóa.'
           }
           busy={busy}
           error={error}

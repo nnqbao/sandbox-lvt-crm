@@ -1399,7 +1399,7 @@ function UserFormFields({ form, setForm, editing, departments, positions, groups
         </select>
         <small>
           {isNanny
-            ? 'Bảo mẫu làm thời vụ: chỉ dùng menu Bán trú (lớp được phân công) và có tên trong Đánh giá bảo mẫu; không hiện ở các danh sách nhân sự khác.'
+            ? 'Vai trò cũ: chỉ dùng menu Bán trú (lớp được phân công) và có tên trong Đánh giá bảo mẫu; không hiện ở các danh sách nhân sự khác.'
             : 'Administrator và Moderator không dùng nhóm quyền. User phụ thuộc nhóm quyền được gán. Bảo mẫu chỉ dùng Bán trú.'}
         </small>
       </label>

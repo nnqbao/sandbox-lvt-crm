@@ -37,7 +37,7 @@ export const BOARDING_STAFF_INVALID = "BOARDING_STAFF_INVALID";
 /** A lớp bán trú needs at least one giáo viên phụ trách bán trú or bảo mẫu (owner 2026-12-11). */
 export const BOARDING_STAFF_REQUIRED = "BOARDING_STAFF_REQUIRED";
 
-/** Phân công slot of a person: Bảo mẫu accounts (role "nanny") vs giáo viên phụ trách bán trú. */
+/** Stored slot of older rows. Since 2026-12-22 the two are one: everybody assigned is the bảo mẫu of the lớp. */
 export function boardingStaffKind(role: string | undefined): "nanny" | "teacher" {
   return role === "nanny" ? "nanny" : "teacher";
 }
@@ -122,6 +122,26 @@ export function cleanAllergyNote(value: string | undefined): string | undefined 
   const note = String(value || "").replace(/\s+/g, " ").trim();
   if (note.length > 300) throw new Error(BOARDING_NOTE_TOO_LONG);
   return note || undefined;
+}
+
+/**
+ * Owner 2026-12-22: a lớp bán trú has its own bảo mẫu, who has no other lớp; the lớp carries her họ tên. The
+ * school's sheet has one phòng (7/5) with two, so two are possible, never more.
+ */
+export const BOARDING_NANNIES_MAX = 2;
+export const BOARDING_NANNY_BUSY = "BOARDING_NANNY_BUSY";
+export const BOARDING_ROOM_REQUIRED = "BOARDING_ROOM_REQUIRED";
+export const BOARDING_GENDER_REQUIRED = "BOARDING_GENDER_REQUIRED";
+
+export function boardingClassName(nannyNames: string[]): string {
+  return nannyNames.map((name) => name.replace(/\s+/g, " ").trim()).filter(Boolean).join(" – ").slice(0, 80);
+}
+
+/** Names the Excel import may use for a lớp after it is renamed; another bảo mẫu starts with a clean list. */
+export function nextImportNames(current: { name: string; importNames?: string[] }, nextName: string, samePeople: boolean): string[] {
+  if (!samePeople) return [];
+  const names = [...(current.importNames || []), current.name].filter((name) => matchName(name) !== matchName(nextName));
+  return [...new Set(names)];
 }
 
 /** Name used to match a student from the school's Excel file to the database ("Tên (NT)" → "tên"). */
