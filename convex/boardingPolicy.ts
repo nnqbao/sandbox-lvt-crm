@@ -133,6 +133,16 @@ export const BOARDING_NANNY_BUSY = "BOARDING_NANNY_BUSY";
 export const BOARDING_ROOM_REQUIRED = "BOARDING_ROOM_REQUIRED";
 export const BOARDING_GENDER_REQUIRED = "BOARDING_GENDER_REQUIRED";
 
+export const BOARDING_NANNY_GENDER = "BOARDING_NANNY_GENDER";
+
+/**
+ * Trường's rule (owner 2026-12-22): a male bảo mẫu keeps only lớp NAM; a female one lớp NAM or NỮ. An account
+ * without giới tính cannot take a lớp NỮ until it is set.
+ */
+export function canKeepBoardingClass(nannyGender: string | undefined, classGender: string | undefined): boolean {
+  return classGender !== "nu" || nannyGender === "nu";
+}
+
 type NannyName = { name: string; gender?: string };
 const words = (name: string) => name.normalize("NFC").replace(/\s+/g, " ").trim().split(" ").filter(Boolean);
 const sameWord = (a: string, b: string) => a.toLocaleLowerCase("vi") === b.toLocaleLowerCase("vi");

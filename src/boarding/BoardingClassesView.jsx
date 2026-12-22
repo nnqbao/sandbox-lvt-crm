@@ -21,7 +21,6 @@ export default function BoardingClassesView({ schoolYearId, onSchoolYearChange }
   const createClass = useMutation(anyApi.boardingMeals.createClass);
   const updateClass = useMutation(anyApi.boardingMeals.updateClass);
   const removeClass = useMutation(anyApi.boardingMeals.removeClass);
-  const setClassStaff = useMutation(anyApi.boardingMeals.setClassStaff);
   const [openClassId, setOpenClassId] = useState('');
   const [dialog, setDialog] = useState(null); // { kind: 'class' | 'delete' | 'import', item? }
   const [form, setForm] = useState(EMPTY_FORM);
@@ -72,14 +71,21 @@ export default function BoardingClassesView({ schoolYearId, onSchoolYearChange }
     const userIds = nannies.filter(Boolean);
     const item = dialog.item;
     if (!item) return createClass({ schoolYearId: yearId, userIds, ...rest });
-    await updateClass({ classId: item._id, ...rest });
-    // Always sent, so an older lớp also takes its bảo mẫu's name; a lớp still without one keeps its name.
-    if (userIds.length || item.staff.length) await setClassStaff({ classId: item._id, userIds });
-    return null;
+    // One call: changing nam / nữ together with the bảo mẫu must not fail halfway. A lớp still without one keeps its name.
+    return updateClass({ classId: item._id, ...rest, ...(userIds.length || item.staff.length ? { userIds } : {}) });
   };
   const busyWith = new Map(
     data.classes.filter((item) => item._id !== dialog?.item?._id).flatMap((item) => item.staff.map((s) => [s.userId, item.room || item.name])),
   );
+  // Trường's rule (server: canKeepBoardingClass): lớp NỮ only has a female bảo mẫu.
+  const fits = (user, gender) => gender !== 'nu' || user?.gender === 'nu';
+  const setGender = (gender) =>
+    setForm({ ...form, gender, nannies: form.nannies.map((id) => (fits(data.staffCandidates.find((user) => user._id === id), gender) ? id : '')) });
+  const optionNote = (user) => {
+    if (busyWith.has(user._id)) return ` (đang phụ trách ${busyWith.get(user._id)})`;
+    if (!user.gender) return ' (chưa có giới tính)';
+    return '';
+  };
   const setNanny = (index, userId) => setForm({ ...form, nannies: form.nannies.map((id, i) => (i === index ? userId : id)) });
 
   const q = search.trim().toLocaleLowerCase('vi');
@@ -215,14 +221,28 @@ export default function BoardingClassesView({ schoolYearId, onSchoolYearChange }
             run(saveClass, dialog.item ? 'Đã lưu lớp bán trú.' : 'Đã tạo lớp bán trú.')
           }
         >
+          <fieldset className="bt-field bt-gender-choice">
+            <legend>Lớp nam hay nữ?</legend>
+            {[['nam', 'NAM'], ['nu', 'NỮ']].map(([value, label]) => (
+              <label key={value} className={`is-${value}${form.gender === value ? ' is-chosen' : ''}`}>
+                <input required type="radio" name="boarding-gender" value={value} checked={form.gender === value} onChange={() => setGender(value)} />
+                {label}
+              </label>
+            ))}
+            <small>{form.gender === 'nu' ? 'Lớp nữ: chỉ chọn được bảo mẫu nữ.' : 'Lớp nam: bảo mẫu nam hoặc nữ. Lớp nữ: chỉ bảo mẫu nữ.'}</small>
+          </fieldset>
           {form.nannies.map((userId, index) => (
             <label key={index} className="bt-field">
               {index ? 'Bảo mẫu thứ hai' : 'Bảo mẫu phụ trách'}
               <select required={index === 0 && !(dialog.item && !dialog.item.staff.length)} value={userId} onChange={(e) => setNanny(index, e.target.value)}>
                 <option value="">{index ? 'Không có' : 'Chọn bảo mẫu…'}</option>
-                {data.staffCandidates.map((user) => (
-                  <option key={user._id} value={user._id} disabled={busyWith.has(user._id) || form.nannies.some((id, i) => i !== index && id === user._id)}>
-                    {user.name}{user.gender ? '' : ' (chưa có giới tính)'}{busyWith.has(user._id) ? ` (đang phụ trách ${busyWith.get(user._id)})` : ''}
+                {data.staffCandidates.filter((user) => user.gender !== 'nam' || fits(user, form.gender)).map((user) => (
+                  <option
+                    key={user._id}
+                    value={user._id}
+                    disabled={busyWith.has(user._id) || !fits(user, form.gender) || form.nannies.some((id, i) => i !== index && id === user._id)}
+                  >
+                    {user.name}{optionNote(user)}
                   </option>
                 ))}
               </select>
@@ -239,15 +259,6 @@ export default function BoardingClassesView({ schoolYearId, onSchoolYearChange }
             <input required maxLength={80} value={form.room} onChange={(e) => setForm({ ...form, room: e.target.value })} placeholder="Ví dụ: P.16-7/6, BT4, Hội trường" />
             <small>Cố định cả năm học.</small>
           </label>
-          <fieldset className="bt-field bt-gender-choice">
-            <legend>Lớp nam hay nữ?</legend>
-            {[['nam', 'NAM'], ['nu', 'NỮ']].map(([value, label]) => (
-              <label key={value} className={`is-${value}${form.gender === value ? ' is-chosen' : ''}`}>
-                <input required type="radio" name="boarding-gender" value={value} checked={form.gender === value} onChange={() => setForm({ ...form, gender: value })} />
-                {label}
-              </label>
-            ))}
-          </fieldset>
           <label className="bt-field">
             Ghi chú
             <textarea maxLength={500} rows={2} value={form.note} onChange={(e) => setForm({ ...form, note: e.target.value })} />

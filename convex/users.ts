@@ -37,6 +37,7 @@ import {
 import { publicSessionUser } from "./userAvatarPolicy";
 import { syncDutiesForUnit } from "./unitRoster";
 import { loginIdErrorForRole, isLoginUsername } from "./loginId";
+import { assertGenderFitsClasses } from "./boardingMeals";
 import { canReadFeedback, canSeeFeedbackMenu } from "./feedbackPolicy";
 import { canReadRegister, canWriteRegister } from "./officeRegisterPolicy";
 import { sharedEntryIdsFor } from "./officeRegister";
@@ -432,7 +433,10 @@ export const patchById = internalMutation({
       patch.role = raw.role;
     }
     if (raw.name !== undefined) patch.name = raw.name;
-    if (raw.gender !== undefined) patch.gender = raw.gender;
+    if (raw.gender !== undefined) {
+      await assertGenderFitsClasses(ctx, String(id), raw.gender);
+      patch.gender = raw.gender;
+    }
     if (raw.status !== undefined) patch.status = raw.status;
     if (raw.mustChangePassword !== undefined) patch.mustChangePassword = raw.mustChangePassword;
     if (raw.lastPasswordResetAt !== undefined) patch.lastPasswordResetAt = raw.lastPasswordResetAt;
@@ -630,7 +634,8 @@ export const update = action({
         positionId: input.positionId ?? null,
         gender: input.gender,
       });
-    } catch {
+    } catch (error) {
+      if (error instanceof ConvexError) throw error;
       await auditBestEffort(ctx, {
         actorUserId: actorId,
         action: "user.update_sync_pending",
@@ -660,6 +665,7 @@ export const setGender = mutation({
     if (!isGender(args.gender)) throw new ConvexError("INVALID_GENDER");
     const target = await ctx.db.get(args.id);
     if (!target) throw new Error("USER_NOT_FOUND");
+    await assertGenderFitsClasses(ctx, String(args.id), args.gender);
     const now = Date.now();
     await ctx.db.patch(args.id, { gender: args.gender, updatedBy: String(actor._id), updatedAt: now });
     await ctx.db.insert("auditLogs", {

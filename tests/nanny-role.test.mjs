@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
-import { boardingClassName, boardingRoleFor, evalAccess, keepsClassName, nextImportNames } from '../convex/boardingPolicy.ts';
+import { boardingClassName, boardingRoleFor, canKeepBoardingClass, evalAccess, keepsClassName, nextImportNames } from '../convex/boardingPolicy.ts';
 import { isNannyRole, isStaffDirectoryUser, nannyMenuAccess } from '../convex/menuAccess.ts';
 
 const read = (file) => readFileSync(new URL(`../${file}`, import.meta.url), 'utf8');
@@ -101,4 +101,17 @@ test('góp ý tập huấn 2026-12-21: no new Bảo mẫu accounts; a legacy one
   assert.match(users, /if \(input\.role === "nanny" && target\.role !== "nanny"\) throw new ConvexError\(NANNY_ROLE_RETIRED\);/);
   assert.match(users, /systemRoles: ASSIGNABLE_ROLES/);
   assert.match(read2('convex/lib.ts'), /ASSIGNABLE_ROLES = SYSTEM_ROLES\.filter\(\(role\) => role\.key !== "nanny"\)/);
+});
+
+test('a male bảo mẫu only keeps lớp NAM, a female one lớp NAM or NỮ (trường, 2026-12-22)', () => {
+  assert.ok(canKeepBoardingClass('nam', 'nam'));
+  assert.ok(canKeepBoardingClass('nu', 'nam'));
+  assert.ok(canKeepBoardingClass('nu', 'nu'));
+  assert.equal(canKeepBoardingClass('nam', 'nu'), false);
+  assert.equal(canKeepBoardingClass(undefined, 'nu'), false, 'giới tính must be set first');
+  assert.ok(canKeepBoardingClass(undefined, 'nam'));
+  const meals = read('convex/boardingMeals.ts');
+  assert.match(meals, /people\.some\(\(user\) => !canKeepBoardingClass\(user!\.gender, gender\)\)\) throw new ConvexError\(BOARDING_NANNY_GENDER\)/);
+  assert.match(meals, /user && !canKeepBoardingClass\(user\.gender, clean\.gender\)/, 'changing nam → nữ re-checks');
+  assert.equal((read('convex/users.ts').match(/await assertGenderFitsClasses\(/g) || []).length, 2, 'both ways to change giới tính');
 });

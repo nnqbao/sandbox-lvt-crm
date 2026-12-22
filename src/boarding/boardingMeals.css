@@ -357,3 +357,4 @@
 .bt-gender-choice label.is-nam.is-chosen { border-color: var(--lvt-nam); color: var(--lvt-paper); background: var(--lvt-nam); }
 .bt-gender-choice label.is-nu.is-chosen { border-color: var(--lvt-nu); color: var(--lvt-paper); background: var(--lvt-nu); }
 .bt-gender-choice input { width: 20px; min-height: 20px; height: 20px; margin: 0; accent-color: var(--lvt-navy); }
+.bt-gender-choice small { grid-column: 1 / -1; color: var(--lvt-muted); font-size: 13px; }
