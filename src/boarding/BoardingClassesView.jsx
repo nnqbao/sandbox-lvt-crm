@@ -189,7 +189,7 @@ export default function BoardingClassesView({ schoolYearId, onSchoolYearChange }
                     <span aria-hidden="true">⚠</span> {item.counts.allergy} em có lưu ý dị ứng
                   </span>
                 ) : null}
-                {item.staff.length ? null : <span className="bt-class-staff bt-class-no-nanny">Chưa có bảo mẫu phụ trách</span>}
+                {item.staff.length ? <span className="bt-class-staff">Bảo mẫu: {item.staff.map((s) => s.name).join(', ')}</span> : <span className="bt-class-staff bt-class-no-nanny">Chưa có bảo mẫu phụ trách</span>}
               </button>
               {canManage ? (
                 <div className="bt-class-actions">
@@ -222,11 +222,11 @@ export default function BoardingClassesView({ schoolYearId, onSchoolYearChange }
                 <option value="">{index ? 'Không có' : 'Chọn bảo mẫu…'}</option>
                 {data.staffCandidates.map((user) => (
                   <option key={user._id} value={user._id} disabled={busyWith.has(user._id) || form.nannies.some((id, i) => i !== index && id === user._id)}>
-                    {user.name}{busyWith.has(user._id) ? ` (đang phụ trách ${busyWith.get(user._id)})` : ''}
+                    {user.name}{user.gender ? '' : ' (chưa có giới tính)'}{busyWith.has(user._id) ? ` (đang phụ trách ${busyWith.get(user._id)})` : ''}
                   </option>
                 ))}
               </select>
-              {index ? null : <small>Tên lớp bán trú là tên bảo mẫu. Chưa thấy tên: thêm người đó ở Kỳ bán trú → Giáo viên tham gia.</small>}
+              {index ? null : <small>Tên lớp tự đặt theo bảo mẫu, ví dụ Cô Cần, Thầy Phong. Chưa thấy tên: thêm người đó ở Kỳ bán trú → Giáo viên tham gia.</small>}
             </label>
           ))}
           {form.nannies.length === 1 ? (

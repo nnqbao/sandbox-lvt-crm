@@ -31,6 +31,7 @@ import {
   BOARDING_NANNY_BUSY,
   BOARDING_ROOM_REQUIRED,
   boardingClassName,
+  keepsClassName,
   nextImportNames,
   boardingStaffKind,
   BOARDING_STUDENT_ALREADY,
@@ -224,7 +225,7 @@ async function staffCandidates(ctx: DbCtx) {
       const level = user.permissionGroupId ? boardingLevel.get(String(user.permissionGroupId)) : undefined;
       return level === "boarding_staff" || level === "boarding_manager";
     })
-    .map((user) => ({ _id: String(user._id), name: user.name || user.email || "", email: user.email || "", kind: boardingStaffKind(user.role) }))
+    .map((user) => ({ _id: String(user._id), name: user.name || user.email || "", email: user.email || "", gender: user.gender || "", kind: boardingStaffKind(user.role) }))
     .sort((a, b) => a.name.localeCompare(b.name, "vi"));
 }
 
@@ -634,19 +635,44 @@ async function nanniesOrThrow(ctx: DbCtx, schoolYearId: string, ids: string[], c
       if (other?.active && other.schoolYearId === schoolYearId) throw new ConvexError(BOARDING_NANNY_BUSY);
     }
   }
-  return people as { _id: string; name: string }[];
+  return people as { _id: string; name: string; gender?: string }[];
 }
 
-/** Class name from its bảo mẫu; two people with the same họ tên are told apart by their phòng ngủ. */
-async function classNameFor(ctx: DbCtx, schoolYearId: string, people: { name: string }[], room: string, classId?: string) {
-  const name = boardingClassName(people.map((user) => user.name));
-  const rows = await ctx.db
-    .query("boardingClasses")
-    .withIndex("by_year_active", (q) => q.eq("schoolYearId", schoolYearId).eq("active", true))
-    .collect();
-  const taken = rows.some((row) => String(row._id) !== String(classId || "") && matchName(row.name) === matchName(name));
-  return taken ? `${name} – ${room}`.slice(0, 80) : name;
+/** Name of a lớp from its bảo mẫu; `current` is kept while it still names them ("Cô Hạnh Vp"). */
+async function classNameFor(ctx: DbCtx, schoolYearId: string, people: { name: string; gender?: string }[], current?: { _id: string; name: string }) {
+  if (current && keepsClassName(current.name, people)) return current.name;
+  const others = (
+    await ctx.db
+      .query("boardingClasses")
+      .withIndex("by_year_active", (q) => q.eq("schoolYearId", schoolYearId).eq("active", true))
+      .collect()
+  ).filter((row) => String(row._id) !== String(current?._id || ""));
+  const staff = (
+    await Promise.all(others.map((row) => ctx.db.query("boardingClassStaff").withIndex("by_class", (q) => q.eq("classId", String(row._id))).collect()))
+  ).flat();
+  const names = await userNames(ctx, staff.map((row) => String(row.userId)));
+  return boardingClassName(people, { nannyNames: [...names.values()], classNames: others.map((row) => row.name) });
 }
+
+/** After giới tính or họ tên of an account changes: the lớp named after them follows. */
+export const refreshClassNames = internalMutation({
+  args: { userId: v.string() },
+  handler: async (ctx, args) => {
+    for (const staff of await ctx.db.query("boardingClassStaff").withIndex("by_user", (q) => q.eq("userId", args.userId)).collect()) {
+      const id = ctx.db.normalizeId("boardingClasses", String(staff.classId));
+      const row = id ? await ctx.db.get(id) : null;
+      if (!row?.active) continue;
+      const people: { name: string; gender?: string }[] = [];
+      for (const mate of await ctx.db.query("boardingClassStaff").withIndex("by_class", (q) => q.eq("classId", String(row._id))).collect()) {
+        const userId = ctx.db.normalizeId("users", String(mate.userId));
+        const user = userId ? await ctx.db.get(userId) : null;
+        if (user) people.push({ name: user.name || user.email || "", gender: user.gender });
+      }
+      const name = await classNameFor(ctx, row.schoolYearId, people, { _id: String(row._id), name: row.name });
+      if (name !== row.name) await ctx.db.patch(row._id, { name, importNames: nextImportNames(row, name, true), updatedAt: Date.now() });
+    }
+  },
+});
 
 export const createClass = mutation({
   args: {
@@ -666,7 +692,7 @@ export const createClass = mutation({
     const people = await nanniesOrThrow(ctx, yearId, args.userIds || []);
     const clean = cleanClassInput({ ...args, name: people[0].name });
     assertRoomAndGender(clean);
-    const name = await classNameFor(ctx, yearId, people, clean.room || "");
+    const name = await classNameFor(ctx, yearId, people);
     await assertUniqueClassName(ctx, yearId, name);
     const now = Date.now();
     const id = await ctx.db.insert("boardingClasses", {
@@ -747,7 +773,7 @@ export const setClassStaff = mutation({
         await ctx.db.insert("boardingClassStaff", { classId, userId, kind: "teacher", createdBy: actor.userId, createdAt: now });
       }
     }
-    const name = await classNameFor(ctx, row.schoolYearId, people, row.room || "", classId);
+    const name = await classNameFor(ctx, row.schoolYearId, people, { _id: classId, name: row.name });
     // A lớp nobody had yet keeps its Excel name; a different bảo mẫu does not inherit the previous one's.
     const samePeople = !current.length || (current.length === wanted.size && current.every((staff) => wanted.has(String(staff.userId))));
     await ctx.db.patch(row._id, { name, importNames: nextImportNames(row, name, samePeople), updatedBy: actor.userId, updatedAt: now });

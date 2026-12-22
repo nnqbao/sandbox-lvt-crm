@@ -256,6 +256,7 @@ export function messageFor(error) {
     INVALID_WORK_TITLE: 'Vui lòng nhập tên công việc (tối đa 200 ký tự).',
     WORK_EVIDENCE_REQUIRED: 'Khi nộp việc phải đính kèm file bằng chứng hoàn thành.',
     INVALID_COMPLETION_NOTE: 'Nội dung gửi người giao tối đa 500 ký tự.',
+    INVALID_GENDER: 'Chọn giới tính NAM hoặc NỮ.',
     USER_UNITS_FAILED: 'Đã lưu tài khoản nhưng chưa lưu được phòng ban. Mở lại người này và lưu phòng ban lần nữa.',
     WORK_COMPLETION_REVIEWER_REQUIRED: 'Bạn không được duyệt bài nộp này. Việc do văn thư giao: Ban Giám hiệu đã duyệt việc, tổ trưởng của người nộp hoặc trưởng phòng ban duyệt; việc khác: người giao duyệt.',
     WORK_COMPLETION_NOT_PENDING: 'Việc này không còn ở trạng thái chờ duyệt hoàn thành.',

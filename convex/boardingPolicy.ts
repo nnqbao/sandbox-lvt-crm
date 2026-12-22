@@ -125,7 +125,7 @@ export function cleanAllergyNote(value: string | undefined): string | undefined 
 }
 
 /**
- * Owner 2026-12-22: a lớp bán trú has its own bảo mẫu, who has no other lớp; the lớp carries her họ tên. The
+ * Owner 2026-12-22: a lớp bán trú has its own bảo mẫu, who has no other lớp; the lớp is named after her. The
  * school's sheet has one phòng (7/5) with two, so two are possible, never more.
  */
 export const BOARDING_NANNIES_MAX = 2;
@@ -133,8 +133,43 @@ export const BOARDING_NANNY_BUSY = "BOARDING_NANNY_BUSY";
 export const BOARDING_ROOM_REQUIRED = "BOARDING_ROOM_REQUIRED";
 export const BOARDING_GENDER_REQUIRED = "BOARDING_GENDER_REQUIRED";
 
-export function boardingClassName(nannyNames: string[]): string {
-  return nannyNames.map((name) => name.replace(/\s+/g, " ").trim()).filter(Boolean).join(" – ").slice(0, 80);
+type NannyName = { name: string; gender?: string };
+const words = (name: string) => name.normalize("NFC").replace(/\s+/g, " ").trim().split(" ").filter(Boolean);
+const sameWord = (a: string, b: string) => a.toLocaleLowerCase("vi") === b.toLocaleLowerCase("vi");
+const givenName = (name: string) => words(name).slice(-1)[0] || "";
+
+/** Thầy / Cô from the account's giới tính; "" while nobody has set it. */
+export function teacherTitle(gender: string | undefined): "Thầy" | "Cô" | "" {
+  return gender === "nam" ? "Thầy" : gender === "nu" ? "Cô" : "";
+}
+
+/**
+ * "Cô Cần", "Thầy Phong" (owner 2026-12-22). Another bảo mẫu with the same given name → "Cô Bích Thủy"; a name
+ * still taken by another lớp → the full họ tên. Without giới tính the full họ tên is used until it is set.
+ */
+export function boardingClassName(people: NannyName[], others: { nannyNames: string[]; classNames: string[] } = { nannyNames: [], classNames: [] }): string {
+  const taken = (label: string) => others.classNames.some((name) => sameWord(name.normalize("NFC").trim(), label));
+  return people
+    .map((person) => {
+      const title = teacherTitle(person.gender);
+      const all = words(person.name);
+      if (!title || all.length < 2) return [title, ...all].filter(Boolean).join(" ");
+      const shared = others.nannyNames.some((name) => sameWord(givenName(name), givenName(person.name)));
+      const options = [...(shared ? [] : [1]), 2, all.length].map((count) => `${title} ${all.slice(-count).join(" ")}`);
+      return options.find((label) => !taken(label)) || options[options.length - 1];
+    })
+    .join(" – ")
+    .slice(0, 80);
+}
+
+/** The school's own "Cô Hạnh Vp", "Cô Tâm (cn)" stay as they are while they still name the bảo mẫu. */
+export function keepsClassName(current: string, people: NannyName[]): boolean {
+  const parts = words(current.replace(/[-–()]/g, " "));
+  return people.every((person) => {
+    const title = teacherTitle(person.gender);
+    const titles = parts.filter((word) => word === "Cô" || word === "Thầy");
+    return titles.length === people.length && (!title || titles.some((word) => word === title)) && parts.some((word) => sameWord(word, givenName(person.name)));
+  });
 }
 
 /** Names the Excel import may use for a lớp after it is renamed; another bảo mẫu starts with a clean list. */

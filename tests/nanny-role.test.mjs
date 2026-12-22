@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
-import { boardingClassName, boardingRoleFor, evalAccess, nextImportNames } from '../convex/boardingPolicy.ts';
+import { boardingClassName, boardingRoleFor, evalAccess, keepsClassName, nextImportNames } from '../convex/boardingPolicy.ts';
 import { isNannyRole, isStaffDirectoryUser, nannyMenuAccess } from '../convex/menuAccess.ts';
 
 const read = (file) => readFileSync(new URL(`../${file}`, import.meta.url), 'utf8');
@@ -42,8 +42,20 @@ test('server strips Tổ chuyên môn / chức vụ / nhóm quyền / Phòng ban
 });
 
 test('one lớp bán trú = one bảo mẫu, named after her, with phòng ngủ and nam / nữ (owner 2026-12-22)', () => {
-  assert.equal(boardingClassName([' Hoàng  Thị Cần ']), 'Hoàng Thị Cần');
-  assert.equal(boardingClassName(['Nguyễn Thị Huyền Trang', 'Dương Nguyên Thảo']), 'Nguyễn Thị Huyền Trang – Dương Nguyên Thảo');
+  const co = (name) => ({ name, gender: 'nu' });
+  const thay = (name) => ({ name, gender: 'nam' });
+  assert.equal(boardingClassName([co(' Hoàng  Thị Cần ')]), 'Cô Cần');
+  assert.equal(boardingClassName([thay('Nguyễn Thanh Phong')]), 'Thầy Phong');
+  assert.equal(boardingClassName([co('Trần Thị Bích Thủy')], { nannyNames: ['Lã Thị Thủy'], classNames: [] }), 'Cô Bích Thủy', 'same given name');
+  assert.equal(boardingClassName([co('Trần Thị Bích Thủy')], { nannyNames: [], classNames: ['Cô Thủy', 'cô bích thủy'] }), 'Cô Trần Thị Bích Thủy');
+  assert.equal(boardingClassName([co('Nguyễn Thị Huyền Trang'), co('Dương Nguyên Thảo')]), 'Cô Trang – Cô Thảo');
+  assert.equal(boardingClassName([{ name: 'Lê Thị Cúc' }]), 'Lê Thị Cúc', 'no giới tính yet');
+  for (const [name, people] of [['Cô Hạnh Vp', [co('Nguyễn Thị Mỹ Hạnh')]], ['Cô Tâm (cn)', [co('Vũ Thị Thanh Tâm')]], ['Cô Trang - Cô Nguyên Thảo', [co('Nguyễn Thị Huyền Trang'), co('Dương Nguyên Thảo')]], ['Cô Vân', [{ name: 'Đoàn Thị Vân' }]]]) {
+    assert.ok(keepsClassName(name, people), name);
+  }
+  assert.ok(!keepsClassName('Cô Cần', [co('Lê Thị Cúc')]), 'another person');
+  assert.ok(!keepsClassName('Cô Phong', [thay('Nguyễn Thanh Phong')]), 'wrong title');
+  assert.ok(!keepsClassName('Hoàng Thị Cần', [co('Hoàng Thị Cần')]), 'renamed once giới tính is known');
   assert.deepEqual(nextImportNames({ name: 'Cô Cần' }, 'Hoàng Thị Cần', true), ['Cô Cần'], 'the Excel name still matches');
   assert.deepEqual(nextImportNames({ name: 'Hoàng Thị Cần', importNames: ['Cô Cần'] }, 'Hoàng Thị Cần', true), ['Cô Cần'], 'saving again keeps it');
   assert.deepEqual(nextImportNames({ name: 'Hoàng Thị Cần', importNames: ['Cô Cần'] }, 'Lê Thị Cúc', false), [], 'another bảo mẫu');

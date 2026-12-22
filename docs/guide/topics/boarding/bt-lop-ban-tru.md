@@ -17,7 +17,7 @@ Quản lý học sinh ăn và ngủ trưa bán trú: lớp bán trú, chế đ�
 #### Lớp bán trú (Quản lý)
 Tab **Lớp bán trú** [[1]]: **Nhập Excel** [[2]] đúng file danh sách của trường (mỗi sheet một lớp; có bước xem trước, chỉ thêm học sinh đã có trong hệ thống) hoặc **+ Tạo lớp bán trú** [[3]]. Bấm một lớp [[4]] để mở, **Sửa** [[5]] để đổi bảo mẫu, phòng ngủ.
 
-Mỗi lớp bán trú có một **bảo mẫu phụ trách** và mỗi bảo mẫu chỉ phụ trách một lớp; **tên lớp là tên bảo mẫu**. Lớp toàn **NAM** hoặc toàn **NỮ** (nhãn màu ở đầu thẻ, có nút lọc), gồm học sinh từ nhiều lớp chính, và có **phòng ngủ** cố định cả năm học. Phòng có hai bảo mẫu thì bấm **+ Phòng có hai bảo mẫu**. Chưa thấy tên thầy cô trong danh sách: thêm ở **Kỳ bán trú → Giáo viên tham gia**.
+Mỗi lớp bán trú có một **bảo mẫu phụ trách** và mỗi bảo mẫu chỉ phụ trách một lớp; **tên lớp tự đặt theo giới tính và tên bảo mẫu** (Cô Cần, Thầy Phong; trùng tên thì thêm tên đệm). Giới tính chọn ở **Thiết lập người dùng**. Lớp toàn **NAM** hoặc toàn **NỮ** (nhãn màu ở đầu thẻ, có nút lọc), gồm học sinh từ nhiều lớp chính, và có **phòng ngủ** cố định cả năm học. Phòng có hai bảo mẫu thì bấm **+ Phòng có hai bảo mẫu**. Chưa thấy tên thầy cô trong danh sách: thêm ở **Kỳ bán trú → Giáo viên tham gia**.
 
 Menu Lớp học đã ẩn nên danh sách học sinh nằm ở Bán trú: khi **Nhập Excel**, học sinh chưa có sẽ được **tạo mới** kèm lớp chính của năm học (đầu năm học mới nhập lại file của năm đó). Muốn thêm một em, mở lớp → **+ Thêm học sinh** → **Học sinh mới**.
 
