@@ -85,8 +85,8 @@ function cellDate(value) {
     return `${value.getFullYear()}-${String(value.getMonth() + 1).padStart(2, '0')}-${String(value.getDate()).padStart(2, '0')}`;
   }
   if (typeof value === 'number' && value > 20000 && value < 80000) {
-    const parsed = XLSX.SSF.parse_date_code(value);
-    if (parsed) return `${parsed.y}-${String(parsed.m).padStart(2, '0')}-${String(parsed.d).padStart(2, '0')}`;
+    // Excel serial day (1900 system) → the calendar date, without any time zone.
+    return new Date(Math.floor(value - 25569) * 86400000).toISOString().slice(0, 10);
   }
   const text = String(value ?? '').trim();
   let m = text.match(/^(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})$/);
@@ -102,9 +102,112 @@ function validYmd(ymd) {
   return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === ymd;
 }
 
-/** Reads the template: returns { rows, errors } (rows ready for boardingMeals.importMenus). */
+const foldText = (value) => String(value ?? '')
+  .normalize('NFD')
+  .replace(/[\u0300-\u036f]/g, '')
+  .replace(/[đĐ]/g, 'd')
+  .toLowerCase()
+  .replace(/\s+/g, ' ')
+  .trim();
+
+const KEEP_CASE = [['kfc', 'KFC'], ['akiko', 'Akiko'], ['nabati', 'Nabati'], ['tết', 'Tết'], ['tết dương lịch', 'Tết Dương lịch'], ['tết nguyên đán', 'Tết Nguyên đán']];
+
+/** The caterer writes everything in capitals: "GÀ KHO SẢ ỚT" → "gà kho sả ớt". Mixed-case text is left alone. */
+function dishText(value) {
+  const text = String(value ?? '').normalize('NFC').replace(/\s+/g, ' ').trim();
+  if (!text || text !== text.toLocaleUpperCase('vi')) return text;
+  return KEEP_CASE.reduce((out, [from, to]) => out.replace(new RegExp(`(^|\\s)${from}(?=\\s|$)`, 'gi'), `$1${to}`), text.toLocaleLowerCase('vi'));
+}
+
+const capital = (text) => text.charAt(0).toLocaleUpperCase('vi') + text.slice(1);
+
+/** Column of each part in the caterer's sheet (header "THỨ /NGÀY | MÓN MẶN | MÓN CANH | MÓN XÀO | MÓN TM"), or null. */
+function catererColumns(aoa) {
+  for (let row = 0; row < Math.min(aoa.length, 30); row += 1) {
+    const cells = aoa[row].map(foldText);
+    const find = (test) => cells.findIndex(test);
+    const main = find((c) => c.includes('mon man'));
+    if (main < 0) continue;
+    return {
+      row,
+      main,
+      soup: find((c) => c.includes('canh')),
+      side: find((c) => c.includes('xao')),
+      dessert: find((c) => c === 'mon tm' || c.includes('trang mieng')),
+      buddhist: find((c) => c.includes('chay') && !c.includes('cong giao')),
+      catholic: find((c) => c.includes('chay') && c.includes('cong giao')),
+    };
+  }
+  return null;
+}
+
+/**
+ * The monthly file of the school's caterer, used as it is (owner 2026-12-22). "NGHỈ …" (usually one merged
+ * cell over several days) marks nghỉ bán trú. The sheet has no chay columns: chay already entered is kept
+ * (`buddhist` / `catholic` left out of the row).
+ */
+function parseCatererSheet(sheet, aoa, columns) {
+  const rows = [];
+  const errors = [];
+  const seen = new Set();
+  const at = (r, c) => (c < 0 ? '' : aoa[r]?.[c] ?? '');
+  // Value of the merged block a cell belongs to.
+  const merged = (r, c) => {
+    const area = (sheet['!merges'] || []).find((m) => r >= m.s.r && r <= m.e.r && c >= m.s.c && c <= m.e.c);
+    return area ? at(area.s.r, area.s.c) : at(r, c);
+  };
+  for (let r = columns.row + 1; r < aoa.length; r += 1) {
+    const before = aoa[r].slice(0, columns.main);
+    const date = before.map(cellDate).find(validYmd) || '';
+    const weekday = foldText(before.find((v) => /^(thu [2-7]|chu nhat)$/.test(foldText(v))) || '');
+    const main = dishText(merged(r, columns.main));
+    if (!date) {
+      if (weekday && main) errors.push(`Dòng ${r + 1}: không đọc được ngày.`);
+      continue;
+    }
+    const day = new Date(`${date}T00:00:00Z`).getUTCDay();
+    if (weekday && weekday !== (day === 0 ? 'chu nhat' : `thu ${day + 1}`)) {
+      errors.push(`Dòng ${r + 1}: ${ddmmyyyy(date)} không phải ${capital(String(before.find((v) => foldText(v) === weekday)).trim())}. Kiểm tra lại ngày trong file.`);
+      continue;
+    }
+    if (seen.has(date)) {
+      errors.push(`Dòng ${r + 1}: ngày ${ddmmyyyy(date)} bị lặp.`);
+      continue;
+    }
+    if (/^nghỉ(?=[\s:]|$)/i.test(main)) {
+      seen.add(date);
+      rows.push({ date, normal: '', dessert: '', closed: capital(main).slice(0, 120) });
+      continue;
+    }
+    const soup = dishText(at(r, columns.soup));
+    const dishes = [main, soup && (/^(canh|súp|lẩu)(?=\s|$)/i.test(soup) ? soup : `canh ${soup}`), dishText(at(r, columns.side))].filter(Boolean);
+    const dessert = dishText(at(r, columns.dessert));
+    if (!dishes.length && !dessert) continue;
+    seen.add(date);
+    rows.push({
+      date,
+      normal: capital(dishes.join(', ')).slice(0, 600),
+      dessert: capital(dessert).slice(0, 200),
+      ...(columns.buddhist >= 0 ? { buddhist: capital(dishText(at(r, columns.buddhist))).slice(0, 600) } : {}),
+      ...(columns.catholic >= 0 ? { catholic: capital(dishText(at(r, columns.catholic))).slice(0, 600) } : {}),
+    });
+  }
+  return { rows, errors };
+}
+
+/** Reads the caterer's monthly file or our own template: { rows, errors, source } for boardingMeals.importMenus. */
 export async function parseMenuWorkbook(file) {
-  const book = XLSX.read(await file.arrayBuffer(), { type: 'array', cellDates: true });
+  // Dates stay serial numbers (cellDate): Date objects can slip a day with the time zone.
+  const book = XLSX.read(await file.arrayBuffer(), { type: 'array' });
+  for (const name of book.SheetNames) {
+    const candidate = book.Sheets[name];
+    const lines = XLSX.utils.sheet_to_json(candidate, { header: 1, raw: true, defval: '', blankrows: true, range: 0 });
+    const columns = catererColumns(lines);
+    if (!columns) continue;
+    const result = parseCatererSheet(candidate, lines, columns);
+    if (!result.rows.length && !result.errors.length) result.errors.push('File không có dòng thực đơn nào.');
+    return { ...result, source: 'caterer' };
+  }
   const sheet = book.Sheets[book.SheetNames[0]];
   const aoa = XLSX.utils.sheet_to_json(sheet, { header: 1, raw: true, defval: '' });
   const rows = [];
@@ -134,5 +237,5 @@ export async function parseMenuWorkbook(file) {
   });
   if (!rows.length && !errors.length) errors.push('File không có dòng thực đơn nào.');
   if (rows.length > 93) errors.push('Mỗi lần import tối đa 93 ngày.');
-  return { rows, errors };
+  return { rows, errors, source: 'template' };
 }

@@ -100,7 +100,7 @@ export default function BoardingMenuView() {
                     Import Excel
                     <input
                       type="file"
-                      accept=".xlsx"
+                      accept=".xlsx,.xls"
                       onChange={async (e) => {
                         const file = e.target.files?.[0];
                         e.target.value = '';
@@ -108,7 +108,7 @@ export default function BoardingMenuView() {
                         try {
                           setImporting({ fileName: file.name, ...(await parseMenuWorkbook(file)) });
                         } catch {
-                          setImporting({ fileName: file.name, rows: [], errors: ['Không đọc được file. Hãy dùng file mẫu (.xlsx).'] });
+                          setImporting({ fileName: file.name, rows: [], errors: ['Không đọc được file. Dùng file thực đơn tháng của nhà cung cấp hoặc file mẫu (.xlsx).'] });
                         }
                       }}
                     />
@@ -146,6 +146,9 @@ export default function BoardingMenuView() {
         </div>
       </div>
 
+      {mode === 'month' && data.canEdit ? (
+        <p className="bt-muted">Import Excel: chọn thẳng file thực đơn tháng của nhà cung cấp (THỨ/NGÀY, MÓN MẶN, MÓN CANH, MÓN XÀO, MÓN TM), không cần chép lại. Dòng ghi NGHỈ… tự thành ngày nghỉ bán trú.</p>
+      ) : null}
       {mode === 'month' ? (
         <div className="bt-table-wrap">
           <table className="bt-table bt-keep-first bt-menu-month">
@@ -220,7 +223,7 @@ export default function BoardingMenuView() {
         <BoardingModal
           title="Import thực đơn từ Excel"
           wide
-          subtitle={`${importing.fileName}: ${importing.rows.length} ngày. Ngày có trong file sẽ thay thực đơn đã nhập; ngày không có giữ nguyên.`}
+          subtitle={`${importing.fileName}: ${importing.rows.length} ngày. Ngày có trong file sẽ thay thực đơn đã nhập; ngày không có giữ nguyên.${importing.source === 'caterer' ? ' File của nhà cung cấp không có món chay: món chay đã nhập được giữ nguyên.' : ''}`}
           busy={busy}
           error={importing.errors.length ? importing.errors.slice(0, 8).join(' ') : error}
           onClose={() => setImporting(null)}

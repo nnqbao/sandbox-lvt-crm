@@ -35,3 +35,37 @@ test('Excel: "Nghỉ …" in the first dish column marks the day', async () => {
   assert.deepEqual(errors, []);
   assert.deepEqual(rows.map((row) => [row.date, row.closed || '', row.normal]), [['2026-12-22', 'Nghỉ thi học kì 1', ''], ['2026-12-24', 'Lễ', ''], ['2026-12-29', '', 'Gà om sả nghệ']]);
 });
+
+test('the caterer\'s monthly file is imported as it is', async () => {
+  const serial = (ymd) => Math.round(Date.parse(`${ymd}T00:00:00Z`) / 86400000) + 25569;
+  const aoa = [
+    ['CÔNG TY …'], [], ['BẢNG THỰC ĐƠN THÁNG 12/2026'], [],
+    ['THỨ /NGÀY', '', 'MÓN MẶN', 'MÓN CANH', 'MÓN XÀO', 'MÓN TM'],
+    ['Thứ 3', serial('2026-12-15'), 'ĐÙI GÀ CHIÊN KFC', 'CHUA LÁ GIANG', 'SU XÀO', 'SỮA HỘP 110ML'],
+    ['Thứ 4', serial('2026-12-16'), 'NGHỈ THI HỌC KÌ 1', '', '', ''],
+    ['Thứ 5', serial('2026-12-17'), '', '', '', ''],
+    [],
+    ['Thứ 5', serial('2026-12-31'), 'PHỞ BÒ NẠM BÒ VIÊN', '', '', 'YAOURT ĐÀO'],
+    ['', '', '', 'TP. Hồ Chí Minh, Ngày 27 Tháng 11 Năm 2026'],
+  ];
+  const parse = async (lines) => {
+    const sheet = XLSX.utils.aoa_to_sheet(lines);
+    sheet['!merges'] = [{ s: { r: 6, c: 2 }, e: { r: 7, c: 5 } }];
+    const book = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(book, sheet, 'THÁNG 12-2026');
+    return parseMenuWorkbook(new Blob([XLSX.write(book, { type: 'buffer', bookType: 'xlsx' })]));
+  };
+  const { rows, errors, source } = await parse(aoa);
+  assert.equal(source, 'caterer');
+  assert.deepEqual(errors, []);
+  assert.deepEqual(rows, [
+    { date: '2026-12-15', normal: 'Đùi gà chiên KFC, canh chua lá giang, su xào', dessert: 'Sữa hộp 110ml' },
+    { date: '2026-12-16', normal: '', dessert: '', closed: 'Nghỉ thi học kì 1' },
+    { date: '2026-12-17', normal: '', dessert: '', closed: 'Nghỉ thi học kì 1' },
+    { date: '2026-12-31', normal: 'Phở bò nạm bò viên', dessert: 'Yaourt đào' },
+  ]);
+  const wrong = aoa.map((line) => [...line]);
+  wrong[5][1] = serial('2026-12-14');
+  assert.match((await parse(wrong)).errors[0], /14\/12\/2026 không phải Thứ 3/, 'a date copied from another month is caught');
+  assert.match(read('convex/boardingMeals.ts'), /row\.buddhist !== undefined/, 'chay already entered is kept');
+});

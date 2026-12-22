@@ -1776,7 +1776,8 @@ export const menuMonth = query({
 export const importMenus = mutation({
   args: {
     rows: v.array(
-      v.object({ date: v.string(), normal: v.string(), buddhist: v.string(), catholic: v.string(), dessert: v.string(), closed: v.optional(v.string()) }),
+      // buddhist / catholic left out (the caterer's file has no chay columns) = keep what is entered.
+      v.object({ date: v.string(), normal: v.string(), buddhist: v.optional(v.string()), catholic: v.optional(v.string()), dessert: v.string(), closed: v.optional(v.string()) }),
     ),
   },
   handler: async (ctx, args) => {
@@ -1792,8 +1793,8 @@ export const importMenus = mutation({
     for (const row of args.rows) {
       const patch = {
         normal: cleanMenuText(row.normal),
-        buddhist: cleanMenuText(row.buddhist),
-        catholic: cleanMenuText(row.catholic),
+        ...(row.buddhist !== undefined ? { buddhist: cleanMenuText(row.buddhist) } : {}),
+        ...(row.catholic !== undefined ? { catholic: cleanMenuText(row.catholic) } : {}),
         dessert: cleanMenuText(row.dessert),
         closed: cleanClosedReason(row.closed),
         updatedBy: actor.userId,
