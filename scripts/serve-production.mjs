@@ -269,7 +269,7 @@ async function uploadPrivateFile(request, response) {
 
   const client = await authorizedClient(request);
   const requestedPurpose = String(request.headers['x-lvt-upload-purpose'] || '').trim();
-  const purpose = ['people-review', 'register', 'records', 'boarding-eval'].includes(requestedPurpose) ? requestedPurpose : 'work';
+  const purpose = ['people-review', 'register', 'records', 'boarding-eval', 'tech-report'].includes(requestedPurpose) ? requestedPurpose : 'work';
   const actor = await authorizeUpload(client, purpose);
 
   const temporaryDirectory = await mkdtemp(path.join(tmpdir(), 'lvt-file-upload-'));
@@ -457,6 +457,16 @@ async function downloadBoardingEvalFile(request, response, eventId) {
   await serveAuthorizedDriveFile(request, response, file, `boarding-eval:${eventId}`, {
     purpose: 'boarding-eval',
     eventId,
+  });
+}
+
+/** Góp ý kỹ thuật: the screenshot of a report (Super Admin only). */
+async function downloadTechReportFile(request, response, reportId) {
+  const client = await authorizedClient(request);
+  const file = await client.query(anyApi.techReports.authorizeFileDownload, { reportId });
+  await serveAuthorizedDriveFile(request, response, file, `tech-report:${reportId}`, {
+    purpose: 'tech-report',
+    reportId,
   });
 }
 
@@ -774,6 +784,13 @@ const server = createServer(async (request, response) => {
       : null;
     if (recordDownload) {
       await downloadRecordFile(request, response, recordDownload[1]);
+      return;
+    }
+    const techReportDownload = request.method === 'GET'
+      ? new URL(request.url || '/', 'http://localhost').pathname.match(/^\/api\/tech-reports\/files\/([a-z0-9]{10,64})$/)
+      : null;
+    if (techReportDownload) {
+      await downloadTechReportFile(request, response, techReportDownload[1]);
       return;
     }
     const boardingEvalDownload = request.method === 'GET'

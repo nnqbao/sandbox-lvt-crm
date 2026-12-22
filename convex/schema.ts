@@ -521,6 +521,53 @@ export default defineSchema({
   })
     .index("by_at", ["at"])
     .index("by_month", ["month"]),
+  /** Góp ý kỹ thuật (owner 2026-12-22, convex/techReports.ts): sent from the header bug icon, read by Super Admin only. */
+  techReports: defineTable({
+    userId: v.string(),
+    /** bug | idea */
+    kind: v.string(),
+    message: v.string(),
+    path: v.string(),
+    pageTitle: v.optional(v.string()),
+    device: v.string(),
+    screen: v.optional(v.string()),
+    /** Optional screenshot: private `cvx_` object, purpose "tech-report". */
+    driveFileId: v.optional(v.string()),
+    driveChecksum: v.optional(v.string()),
+    fileName: v.optional(v.string()),
+    fileSize: v.optional(v.number()),
+    /** new | doing | done */
+    status: v.string(),
+    note: v.optional(v.string()),
+    handledBy: v.optional(v.string()),
+    createdAt: v.number(),
+    updatedAt: v.number(),
+  })
+    .index("by_created", ["createdAt"])
+    .index("by_status_created", ["status", "createdAt"])
+    .index("by_user_created", ["userId", "createdAt"]),
+  /** Log lỗi hệ thống: one row per distinct error met by a browser (cleaned text, counted). */
+  systemErrors: defineTable({
+    fingerprint: v.string(),
+    /** screen | action | network | background */
+    source: v.string(),
+    message: v.string(),
+    where: v.string(),
+    path: v.string(),
+    stack: v.string(),
+    requestId: v.string(),
+    build: v.string(),
+    device: v.string(),
+    lastUserId: v.string(),
+    count: v.number(),
+    status: v.string(),
+    firstAt: v.number(),
+    lastAt: v.number(),
+  })
+    .index("by_fingerprint", ["fingerprint"])
+    .index("by_first", ["firstAt"])
+    .index("by_last", ["lastAt"])
+    .index("by_status_last", ["status", "lastAt"]),
   systemSettings: defineTable({
     key: v.string(),
     value: v.optional(v.boolean()),

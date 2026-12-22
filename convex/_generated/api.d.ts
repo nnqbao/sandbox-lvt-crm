@@ -118,6 +118,8 @@ import type * as teachers from "../teachers.js";
 import type * as teachingCatalog from "../teachingCatalog.js";
 import type * as teachingData from "../teachingData.js";
 import type * as teachingPolicy from "../teachingPolicy.js";
+import type * as techReportPolicy from "../techReportPolicy.js";
+import type * as techReports from "../techReports.js";
 import type * as timetable from "../timetable.js";
 import type * as unitRoster from "../unitRoster.js";
 import type * as units from "../units.js";
@@ -252,6 +254,8 @@ declare const fullApi: ApiFromModules<{
   teachingCatalog: typeof teachingCatalog;
   teachingData: typeof teachingData;
   teachingPolicy: typeof teachingPolicy;
+  techReportPolicy: typeof techReportPolicy;
+  techReports: typeof techReports;
   timetable: typeof timetable;
   unitRoster: typeof unitRoster;
   units: typeof units;

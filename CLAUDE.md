@@ -68,6 +68,7 @@
 
 ## Góp ý tập huấn 2026-12-21 (owner decisions)
 
+- **Góp ý kỹ thuật / log lỗi** (owner 2026-12-22, `convex/techReports.ts` + `techReportPolicy.ts`, menu `tech-reports` `/gop-y-ky-thuat`): the header bug icon lets every signed-in person send a bug / idea with their name, page, device and an optional screenshot (private `cvx_`, purpose `tech-report`); 20 per person per day. Only the Super Admin emails (`canSeeAiSettings`, as Thiết lập AI) read them, get the web bell (`techReports:bell`) and push — sender's name only, never the text. The browser logs unexpected errors (`src/tech/errorLog.js`: page crash via `AppErrorBoundary`, unknown error in `messageFor`, gateway 5xx, uncaught errors) as one counted row per distinct error; text is cleaned of emails, tokens, ids and long numbers on both sides. Known refusals are never logged.
 - **Cỡ chữ** (owner 2026-12-22, `src/lib/textSize.js`): the app never follows the phone's system font size (Android WebView textZoom broke the screens); people choose Vừa / Lớn / Rất lớn in the avatar menu, saved per device. CSS keeps plain px: `scripts/lib/text-scale-css.mjs` multiplies every font-size / fixed line-height by `--lvt-text` at build time (choice ÷ measured system zoom). Never set text sizes in inline styles, and check new screens at 360 px with Rất lớn.
 - **Approved completions stay viewable** (owner 2026-12-22): `reviewedCompletions` (latest 100, "Xem lại việc đã duyệt hoàn thành") and the member rows of Việc tôi tạo carry the file bằng chứng for whoever may review that submission.
 

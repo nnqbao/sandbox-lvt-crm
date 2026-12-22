@@ -1,7 +1,7 @@
 import { storageIdFromObjectKey, storedObjectRegistrable } from "./fileObjects";
 
 /** Modules that stage private uploads through the gateway; each authorizes its own stages. */
-export type UploadPurpose = "work" | "people-review" | "register" | "records" | "boarding-eval";
+export type UploadPurpose = "work" | "people-review" | "register" | "records" | "boarding-eval" | "tech-report";
 
 const STAGED = "staged";
 const COMMITTED = "committed";
