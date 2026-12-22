@@ -125,10 +125,10 @@ export function cleanAllergyNote(value: string | undefined): string | undefined 
 }
 
 /**
- * Owner 2026-12-22: a lớp bán trú has its own bảo mẫu, who has no other lớp; the lớp is named after her. The
- * school's sheet has one phòng (7/5) with two, so two are possible, never more.
+ * Owner 2026-12-22: a lớp bán trú has exactly one bảo mẫu, who has no other lớp; the lớp is named after her.
+ * A phòng ngủ may hold several lớp (Hội trường, 7/5), each with its own bảo mẫu.
  */
-export const BOARDING_NANNIES_MAX = 2;
+export const BOARDING_NANNIES_MAX = 1;
 export const BOARDING_NANNY_BUSY = "BOARDING_NANNY_BUSY";
 export const BOARDING_ROOM_REQUIRED = "BOARDING_ROOM_REQUIRED";
 export const BOARDING_GENDER_REQUIRED = "BOARDING_GENDER_REQUIRED";

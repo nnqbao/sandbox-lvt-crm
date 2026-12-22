@@ -284,7 +284,7 @@ export function messageFor(error) {
     BOARDING_CLASS_DUPLICATE: 'Đã có lớp bán trú trùng tên trong năm học này.',
     BOARDING_STUDENT_ALREADY: 'Học sinh này đã ở một lớp bán trú khác.',
     BOARDING_STUDENT_INVALID: 'Học sinh không hợp lệ hoặc không còn học ở trường.',
-    BOARDING_STAFF_INVALID: 'Chỉ chọn được thầy cô có quyền Bán trú, tối đa 2 bảo mẫu một lớp. Chưa thấy tên: thêm ở Kỳ bán trú → Giáo viên tham gia.',
+    BOARDING_STAFF_INVALID: 'Mỗi lớp bán trú có đúng một bảo mẫu, chọn trong thầy cô có quyền Bán trú. Chưa thấy tên: thêm ở Kỳ bán trú → Giáo viên tham gia.',
     BOARDING_STAFF_REQUIRED: 'Chọn bảo mẫu phụ trách lớp.',
     BOARDING_NANNY_BUSY: 'Bảo mẫu này đang phụ trách một lớp bán trú khác. Mỗi bảo mẫu chỉ phụ trách một lớp.',
     BOARDING_NANNY_GENDER: 'Lớp NỮ chỉ có bảo mẫu nữ. Bảo mẫu nam chỉ giữ lớp NAM; ai chưa có giới tính thì chọn ở Thiết lập người dùng trước.',

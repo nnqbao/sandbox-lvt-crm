@@ -292,7 +292,6 @@
 .bt-title-row { display: flex; align-items: center; gap: 10px; }
 .bt-staff-kind { display: inline-block; margin-left: 6px; padding: 1px 8px; border-radius: 999px; background: var(--lvt-info-bg); color: var(--lvt-blue); font-size: 12px; font-weight: 700; vertical-align: middle; }
 .bt-staff-kind.is-nanny { background: var(--lvt-success-bg); color: var(--lvt-success-text); }
-.bt-link-button { justify-self: start; padding: 2px 0; border: 0; background: none; color: var(--lvt-teal-text); font: inherit; font-size: 13px; font-weight: 700; text-decoration: underline; cursor: pointer; }
 
 /* Thực đơn tuần / tháng + import (góp ý tập huấn 2026-12-21). */
 .bt-mode-switch { display: inline-flex; gap: 2px; padding: 3px; border: 1px solid var(--lvt-line); border-radius: 10px; background: var(--lvt-surface-muted); }
@@ -331,9 +330,8 @@
   .bt-today-table { display: none; }
 }
 
-/* Lớp bán trú: one bảo mẫu, fixed phòng ngủ (owner 2026-12-22) */
+/* Lớp bán trú: one bảo mẫu, fixed phòng ngủ (shared by several lớp when large) (owner 2026-12-22) */
 .bt-class-no-nanny { color: var(--lvt-danger-text); font-weight: 700; }
-.bt-link-button { justify-self: start; min-height: 42px; padding: 0 12px; border: 1px dashed var(--lvt-line); border-radius: 9px; color: var(--lvt-teal-text); background: transparent; font-size: 14px; font-weight: 700; }
 .bt-gender { display: inline-block; justify-self: start; padding: 3px 12px; border-radius: 7px; color: var(--lvt-paper); font-size: 14px; font-weight: 800; line-height: 1.4; letter-spacing: .04em; vertical-align: middle; }
 .bt-gender.is-large { padding: 4px 16px; font-size: 18px; }
 .bt-gender.is-nam { background: var(--lvt-nam); }
@@ -358,3 +356,4 @@
 .bt-gender-choice label.is-nu.is-chosen { border-color: var(--lvt-nu); color: var(--lvt-paper); background: var(--lvt-nu); }
 .bt-gender-choice input { width: 20px; min-height: 20px; height: 20px; margin: 0; accent-color: var(--lvt-navy); }
 .bt-gender-choice small { grid-column: 1 / -1; color: var(--lvt-muted); font-size: 13px; }
+.bt-roommates { display: block; margin-top: 2px; color: var(--lvt-muted); font-size: 13px; }

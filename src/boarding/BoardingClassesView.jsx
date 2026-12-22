@@ -7,7 +7,7 @@ import BoardingClassDetail from './BoardingClassDetail.jsx';
 import BoardingImport from './BoardingImport.jsx';
 import BoardingGenderBadge from './BoardingGenderBadge.jsx';
 
-const EMPTY_FORM = { nannies: [''], room: '', gender: '', note: '' };
+const EMPTY_FORM = { nannyId: '', room: '', gender: '', note: '' };
 
 /**
  * Lớp bán trú. Quản lý bán trú sees every lớp and creates / edits / deletes them and adds students;
@@ -62,13 +62,13 @@ export default function BoardingClassesView({ schoolYearId, onSchoolYearChange }
 
   const openClassForm = (item = null) => {
     setError('');
-    setForm(item ? { nannies: item.staff.length ? item.staff.map((s) => s.userId) : [''], room: item.room, gender: item.gender, note: item.note } : EMPTY_FORM);
+    setForm(item ? { nannyId: item.staff[0]?.userId || '', room: item.room, gender: item.gender, note: item.note } : EMPTY_FORM);
     setDialog({ kind: 'class', item });
   };
 
   const saveClass = async () => {
-    const { nannies, ...rest } = form;
-    const userIds = nannies.filter(Boolean);
+    const { nannyId, ...rest } = form;
+    const userIds = nannyId ? [nannyId] : [];
     const item = dialog.item;
     if (!item) return createClass({ schoolYearId: yearId, userIds, ...rest });
     // One call: changing nam / nữ together with the bảo mẫu must not fail halfway. A lớp still without one keeps its name.
@@ -80,13 +80,16 @@ export default function BoardingClassesView({ schoolYearId, onSchoolYearChange }
   // Trường's rule (server: canKeepBoardingClass): lớp NỮ only has a female bảo mẫu.
   const fits = (user, gender) => gender !== 'nu' || user?.gender === 'nu';
   const setGender = (gender) =>
-    setForm({ ...form, gender, nannies: form.nannies.map((id) => (fits(data.staffCandidates.find((user) => user._id === id), gender) ? id : '')) });
+    setForm({ ...form, gender, nannyId: fits(data.staffCandidates.find((user) => user._id === form.nannyId), gender) ? form.nannyId : '' });
   const optionNote = (user) => {
     if (busyWith.has(user._id)) return ` (đang phụ trách ${busyWith.get(user._id)})`;
     if (!user.gender) return ' (chưa có giới tính)';
     return '';
   };
-  const setNanny = (index, userId) => setForm({ ...form, nannies: form.nannies.map((id, i) => (i === index ? userId : id)) });
+  // One phòng ngủ may hold several lớp (Hội trường, 7/5): name the lớp that share it.
+  const roomKey = (room) => String(room || '').normalize('NFC').replace(/\s+/g, ' ').trim().toLocaleLowerCase('vi');
+  const roommates = (item) => (item.room ? data.classes.filter((other) => other._id !== item._id && roomKey(other.room) === roomKey(item.room)) : []);
+  const rooms = [...new Map(data.classes.filter((item) => item.room).map((item) => [roomKey(item.room), item.room])).values()].sort((a, b) => a.localeCompare(b, 'vi', { numeric: true }));
 
   const q = search.trim().toLocaleLowerCase('vi');
   const classes = data.classes.filter(
@@ -185,6 +188,7 @@ export default function BoardingClassesView({ schoolYearId, onSchoolYearChange }
                 <strong>{item.name}</strong>
                 <span>
                   Phòng ngủ: <b>{item.room || 'chưa ghi'}</b>
+                  {roommates(item).length ? <small className="bt-roommates">Chung phòng với {roommates(item).map((other) => other.name).join(', ')}</small> : null}
                 </span>
                 <span className="bt-class-counts">
                   <b>{item.counts.total}</b> học sinh
@@ -231,33 +235,28 @@ export default function BoardingClassesView({ schoolYearId, onSchoolYearChange }
             ))}
             <small>{form.gender === 'nu' ? 'Lớp nữ: chỉ chọn được bảo mẫu nữ.' : 'Lớp nam: bảo mẫu nam hoặc nữ. Lớp nữ: chỉ bảo mẫu nữ.'}</small>
           </fieldset>
-          {form.nannies.map((userId, index) => (
-            <label key={index} className="bt-field">
-              {index ? 'Bảo mẫu thứ hai' : 'Bảo mẫu phụ trách'}
-              <select required={index === 0 && !(dialog.item && !dialog.item.staff.length)} value={userId} onChange={(e) => setNanny(index, e.target.value)}>
-                <option value="">{index ? 'Không có' : 'Chọn bảo mẫu…'}</option>
-                {data.staffCandidates.filter((user) => user.gender !== 'nam' || fits(user, form.gender)).map((user) => (
-                  <option
-                    key={user._id}
-                    value={user._id}
-                    disabled={busyWith.has(user._id) || !fits(user, form.gender) || form.nannies.some((id, i) => i !== index && id === user._id)}
-                  >
-                    {user.name}{optionNote(user)}
-                  </option>
-                ))}
-              </select>
-              {index ? null : <small>Tên lớp tự đặt theo bảo mẫu, ví dụ Cô Cần, Thầy Phong. Chưa thấy tên: thêm người đó ở Kỳ bán trú → Giáo viên tham gia.</small>}
-            </label>
-          ))}
-          {form.nannies.length === 1 ? (
-            <button type="button" className="bt-link-button" onClick={() => setForm({ ...form, nannies: [...form.nannies, ''] })}>
-              + Phòng có hai bảo mẫu
-            </button>
+          <label className="bt-field">
+            Bảo mẫu phụ trách
+            <select required={!(dialog.item && !dialog.item.staff.length)} value={form.nannyId} onChange={(e) => setForm({ ...form, nannyId: e.target.value })}>
+              <option value="">Chọn bảo mẫu…</option>
+              {data.staffCandidates.filter((user) => user.gender !== 'nam' || fits(user, form.gender)).map((user) => (
+                <option key={user._id} value={user._id} disabled={busyWith.has(user._id) || !fits(user, form.gender)}>
+                  {user.name}{optionNote(user)}
+                </option>
+              ))}
+            </select>
+            <small>Tên lớp tự đặt theo bảo mẫu, ví dụ Cô Cần, Thầy Phong. Chưa thấy tên: thêm người đó ở Kỳ bán trú → Giáo viên tham gia.</small>
+          </label>
+          {dialog.item?.staff.length > 1 ? (
+            <p className="bt-error" role="alert">
+              Lớp đang có {dialog.item.staff.length} bảo mẫu ({dialog.item.staff.map((s) => s.name).join(', ')}). Mỗi lớp chỉ một người: lưu lại sẽ giữ người đang chọn; tạo lớp riêng cho người kia, cùng phòng ngủ.
+            </p>
           ) : null}
           <label className="bt-field">
             Phòng ngủ
-            <input required maxLength={80} value={form.room} onChange={(e) => setForm({ ...form, room: e.target.value })} placeholder="Ví dụ: P.16-7/6, BT4, Hội trường" />
-            <small>Cố định cả năm học.</small>
+            <input required maxLength={80} list="boarding-rooms" autoComplete="off" value={form.room} onChange={(e) => setForm({ ...form, room: e.target.value })} placeholder="Ví dụ: P.16-7/6, BT4, Hội trường" />
+            <datalist id="boarding-rooms">{rooms.map((room) => <option key={room} value={room} />)}</datalist>
+            <small>Cố định cả năm học. Nhiều lớp có thể chung một phòng.</small>
           </label>
           <label className="bt-field">
             Ghi chú

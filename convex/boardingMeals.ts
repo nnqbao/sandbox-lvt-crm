@@ -620,7 +620,7 @@ function assertRoomAndGender(clean: { room?: string; gender?: string }) {
   if (!clean.gender) throw new ConvexError(BOARDING_GENDER_REQUIRED);
 }
 
-/** The bảo mẫu of a lớp: 1 (at most 2) people with Bán trú access and no other active lớp that school year. */
+/** The bảo mẫu of a lớp: one person with Bán trú access and no other active lớp that school year. */
 async function nanniesOrThrow(ctx: DbCtx, schoolYearId: string, ids: string[], gender: string | undefined, classId = "") {
   const wanted = [...new Set(ids.map((id) => id.trim()).filter(Boolean))];
   if (!wanted.length) throw new ConvexError(BOARDING_STAFF_REQUIRED);

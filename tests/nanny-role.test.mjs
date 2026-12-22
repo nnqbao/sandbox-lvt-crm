@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
-import { boardingClassName, boardingRoleFor, canKeepBoardingClass, evalAccess, keepsClassName, nextImportNames } from '../convex/boardingPolicy.ts';
+import { BOARDING_NANNIES_MAX, boardingClassName, boardingRoleFor, canKeepBoardingClass, evalAccess, keepsClassName, nextImportNames } from '../convex/boardingPolicy.ts';
 import { isNannyRole, isStaffDirectoryUser, nannyMenuAccess } from '../convex/menuAccess.ts';
 
 const read = (file) => readFileSync(new URL(`../${file}`, import.meta.url), 'utf8');
@@ -68,6 +68,8 @@ test('one lớp bán trú = one bảo mẫu, named after her, with phòng ngủ 
   assert.match(read('convex/boardingEval.ts'), /!target \|\| !\(await isEvalTarget\(ctx, target, String\(year\._id\)\)\)\) throw new Error\(BOARDING_EVAL_INVALID\)/);
   const view = read('src/boarding/BoardingClassesView.jsx');
   assert.match(view, /Bảo mẫu phụ trách/);
+  assert.equal(BOARDING_NANNIES_MAX, 1, 'one bảo mẫu; a phòng may hold several lớp');
+  assert.match(view, /Chung phòng với/);
   assert.match(view, /<BoardingGenderBadge gender=\{item\.gender\} \/>/);
   assert.doesNotMatch(view, /Giáo viên phụ trách/);
 });
