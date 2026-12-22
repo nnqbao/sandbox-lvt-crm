@@ -729,8 +729,8 @@ async function assignNannies(ctx: MutationCtx, actor: Actor, row: any, userIds: 
     }
   }
   const name = await classNameFor(ctx, row.schoolYearId, people, { _id: classId, name: row.name });
-  // A lớp nobody had yet keeps its Excel name; a different bảo mẫu does not inherit the previous one's.
-  const samePeople = !current.length || (current.length === wanted.size && current.every((staff) => wanted.has(String(staff.userId))));
+  // A lớp nobody had yet, or one that keeps its bảo mẫu, keeps its Excel name; a different bảo mẫu does not inherit it.
+  const samePeople = !current.length || current.some((staff) => wanted.has(String(staff.userId)));
   await ctx.db.patch(row._id, { name, importNames: nextImportNames(row, name, samePeople), updatedBy: actor.userId, updatedAt: now });
   await writeAudit(ctx, {
     actorUserId: actor.userId,
