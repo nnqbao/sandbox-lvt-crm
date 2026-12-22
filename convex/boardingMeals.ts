@@ -21,6 +21,7 @@ import {
   BOARDING_DAY_CLOSED,
   cleanClosedReason,
   closedReasonOn,
+  BOARDING_NO_MENU_REASON,
   BOARDING_CLASS_HAS_STUDENTS,
   BOARDING_CLASS_NOT_FOUND,
   BOARDING_DATE_INVALID,
@@ -1779,13 +1780,16 @@ export const importMenus = mutation({
       // buddhist / catholic left out (the caterer's file has no chay columns) = keep what is entered.
       v.object({ date: v.string(), normal: v.string(), buddhist: v.optional(v.string()), catholic: v.optional(v.string()), dessert: v.string(), closed: v.optional(v.string()) }),
     ),
+    /** Weekdays without a menu in the caterer's file → nghỉ bán trú; `listed` = in the file, but empty. */
+    gaps: v.optional(v.array(v.object({ date: v.string(), listed: v.boolean() }))),
   },
   handler: async (ctx, args) => {
     const actor = await boardingActorOrThrow(ctx);
     assertManager(actor);
-    if (!args.rows.length || args.rows.length > 93) throw new Error(BOARDING_DATE_INVALID);
+    const gaps = args.gaps ?? [];
+    if (!args.rows.length || args.rows.length + gaps.length > 93) throw new Error(BOARDING_DATE_INVALID);
     const seen = new Set<string>();
-    for (const row of args.rows) {
+    for (const row of [...args.rows, ...gaps]) {
       if (!/^\d{4}-\d{2}-\d{2}$/.test(row.date) || seen.has(row.date)) throw new Error(BOARDING_DATE_INVALID);
       seen.add(row.date);
     }
@@ -1804,8 +1808,32 @@ export const importMenus = mutation({
       if (existing) await ctx.db.patch(existing._id, patch);
       else await ctx.db.insert("boardingMenus", { date: row.date, ...patch });
     }
-    await writeAudit(ctx, { actorUserId: actor.userId, action: "boarding.menus_imported", details: JSON.stringify({ days: args.rows.length }) });
-    return { saved: args.rows.length };
+    // Never close a day that was served: điểm danh taken, a menu entered by hand (day not in the file), or
+    // already marked with its own reason. The dishes stay, so reopening the day brings them back.
+    const years = gaps.length ? await ctx.db.query("schoolYears").collect() : [];
+    const closedDates: string[] = [];
+    const keptDates: string[] = [];
+    for (const gap of gaps) {
+      const existing = await menuRow(ctx, gap.date);
+      if (existing?.closed) continue;
+      const dishes = existing?.normal || existing?.buddhist || existing?.catholic || existing?.dessert;
+      let served = Boolean(dishes && !gap.listed);
+      for (const year of years) {
+        if (served) break;
+        const days = await ctx.db.query("boardingClassDays").withIndex("by_year_date", (q) => q.eq("schoolYearId", String(year._id)).eq("date", gap.date)).collect();
+        served = days.some((day) => day.attendanceAt);
+      }
+      if (served) {
+        keptDates.push(gap.date);
+        continue;
+      }
+      const patch = { closed: BOARDING_NO_MENU_REASON, updatedBy: actor.userId, updatedAt: now };
+      if (existing) await ctx.db.patch(existing._id, patch);
+      else await ctx.db.insert("boardingMenus", { date: gap.date, ...patch });
+      closedDates.push(gap.date);
+    }
+    await writeAudit(ctx, { actorUserId: actor.userId, action: "boarding.menus_imported", details: JSON.stringify({ days: args.rows.length, closed: closedDates }) });
+    return { saved: args.rows.length, closed: closedDates.length, kept: keptDates };
   },
 });
 

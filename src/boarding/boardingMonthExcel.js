@@ -142,6 +142,30 @@ function catererColumns(aoa) {
 }
 
 /**
+ * Monday–Friday of the file's month without a menu (owner 2026-12-22): the import makes them nghỉ bán trú.
+ * `listed` = the day is in the file with empty cells, else it is not in the file at all. `wholeMonth` = the
+ * file covers at least half of the month, so a missing day most likely means no meals.
+ */
+export function menuGaps(rows, blanks = []) {
+  const count = new Map();
+  for (const { date } of rows) count.set(date.slice(0, 7), (count.get(date.slice(0, 7)) || 0) + 1);
+  const month = [...count].sort((a, b) => b[1] - a[1])[0]?.[0];
+  if (!month) return { gaps: [], wholeMonth: false };
+  const have = new Set(rows.map((row) => row.date));
+  const gaps = new Map(blanks.filter((date) => !have.has(date)).map((date) => [date, { date, listed: true }]));
+  let weekdays = 0;
+  let covered = 0;
+  for (const d = new Date(`${month}-01T00:00:00Z`); d.toISOString().slice(0, 7) === month; d.setUTCDate(d.getUTCDate() + 1)) {
+    if (d.getUTCDay() === 0 || d.getUTCDay() === 6) continue;
+    const date = d.toISOString().slice(0, 10);
+    weekdays += 1;
+    if (have.has(date) || gaps.has(date)) covered += 1;
+    else gaps.set(date, { date, listed: false });
+  }
+  return { gaps: [...gaps.values()].sort((a, b) => a.date.localeCompare(b.date)), wholeMonth: covered * 2 >= weekdays };
+}
+
+/**
  * The monthly file of the school's caterer, used as it is (owner 2026-12-22). "NGHỈ …" (usually one merged
  * cell over several days) marks nghỉ bán trú. The sheet has no chay columns: chay already entered is kept
  * (`buddhist` / `catholic` left out of the row).
@@ -149,6 +173,7 @@ function catererColumns(aoa) {
 function parseCatererSheet(sheet, aoa, columns) {
   const rows = [];
   const errors = [];
+  const blanks = [];
   const seen = new Set();
   const at = (r, c) => (c < 0 ? '' : aoa[r]?.[c] ?? '');
   // Value of the merged block a cell belongs to.
@@ -182,8 +207,11 @@ function parseCatererSheet(sheet, aoa, columns) {
     const soup = dishText(at(r, columns.soup));
     const dishes = [main, soup && (/^(canh|súp|lẩu)(?=\s|$)/i.test(soup) ? soup : `canh ${soup}`), dishText(at(r, columns.side))].filter(Boolean);
     const dessert = dishText(at(r, columns.dessert));
-    if (!dishes.length && !dessert) continue;
     seen.add(date);
+    if (!dishes.length && !dessert) {
+      if (day !== 0 && day !== 6) blanks.push(date);
+      continue;
+    }
     rows.push({
       date,
       normal: capital(dishes.join(', ')).slice(0, 600),
@@ -192,7 +220,7 @@ function parseCatererSheet(sheet, aoa, columns) {
       ...(columns.catholic >= 0 ? { catholic: capital(dishText(at(r, columns.catholic))).slice(0, 600) } : {}),
     });
   }
-  return { rows, errors };
+  return { rows, errors, ...menuGaps(rows, blanks) };
 }
 
 /** Reads the caterer's monthly file or our own template: { rows, errors, source } for boardingMeals.importMenus. */
@@ -237,5 +265,5 @@ export async function parseMenuWorkbook(file) {
   });
   if (!rows.length && !errors.length) errors.push('File không có dòng thực đơn nào.');
   if (rows.length > 93) errors.push('Mỗi lần import tối đa 93 ngày.');
-  return { rows, errors, source: 'template' };
+  return { rows, errors, source: 'template', gaps: [], wholeMonth: false };
 }

@@ -423,6 +423,8 @@ export function keepsMenuAccess(
 }
 
 export const BOARDING_DAY_CLOSED = "BOARDING_DAY_CLOSED";
+/** Reason of a weekday the caterer's monthly file has no menu for. */
+export const BOARDING_NO_MENU_REASON = "Không có thực đơn";
 
 /** Reason of a day without bán trú; "" = the day is open. */
 export function cleanClosedReason(value: string | undefined): string | undefined {

@@ -58,9 +58,9 @@ export default function BoardingMenuView() {
   const today = todayVn();
   const days = mode === 'week' ? data.days.filter((day, i) => i < 5 || day.normal || day.buddhist || day.catholic || day.dessert || day.closed) : data.days;
 
-  const flash = (text) => {
+  const flash = (text, ms = 3000) => {
     setToast(text);
-    window.setTimeout(() => setToast(''), 3000);
+    window.setTimeout(() => setToast(''), ms);
   };
 
   return (
@@ -106,7 +106,9 @@ export default function BoardingMenuView() {
                         e.target.value = '';
                         if (!file) return;
                         try {
-                          setImporting({ fileName: file.name, ...(await parseMenuWorkbook(file)) });
+                          const parsed = await parseMenuWorkbook(file);
+                          setError('');
+                          setImporting({ fileName: file.name, ...parsed, closeGaps: Boolean(parsed.wholeMonth) });
                         } catch {
                           setImporting({ fileName: file.name, rows: [], errors: ['Không đọc được file. Dùng file thực đơn tháng của nhà cung cấp hoặc file mẫu (.xlsx).'] });
                         }
@@ -147,7 +149,7 @@ export default function BoardingMenuView() {
       </div>
 
       {mode === 'month' && data.canEdit ? (
-        <p className="bt-muted">Import Excel: chọn thẳng file thực đơn tháng của nhà cung cấp (THỨ/NGÀY, MÓN MẶN, MÓN CANH, MÓN XÀO, MÓN TM), không cần chép lại. Dòng ghi NGHỈ… tự thành ngày nghỉ bán trú.</p>
+        <p className="bt-muted">Import Excel: chọn thẳng file thực đơn tháng của nhà cung cấp (THỨ/NGÀY, MÓN MẶN, MÓN CANH, MÓN XÀO, MÓN TM), không cần chép lại. Dòng ghi NGHỈ… và ngày không có thực đơn tự thành ngày nghỉ bán trú.</p>
       ) : null}
       {mode === 'month' ? (
         <div className="bt-table-wrap">
@@ -223,7 +225,7 @@ export default function BoardingMenuView() {
         <BoardingModal
           title="Import thực đơn từ Excel"
           wide
-          subtitle={`${importing.fileName}: ${importing.rows.length} ngày. Ngày có trong file sẽ thay thực đơn đã nhập; ngày không có giữ nguyên.${importing.source === 'caterer' ? ' File của nhà cung cấp không có món chay: món chay đã nhập được giữ nguyên.' : ''}`}
+          subtitle={`${importing.fileName}: ${importing.rows.length} ngày. Ngày có trong file sẽ thay thực đơn đã nhập${importing.source === 'caterer' ? '.' : '; ngày không có giữ nguyên.'}${importing.source === 'caterer' ? ' File của nhà cung cấp không có món chay: món chay đã nhập được giữ nguyên.' : ''}`}
           busy={busy}
           error={importing.errors.length ? importing.errors.slice(0, 8).join(' ') : error}
           onClose={() => setImporting(null)}
@@ -233,9 +235,9 @@ export default function BoardingMenuView() {
             setBusy(true);
             setError('');
             try {
-              const result = await importMenus({ rows: importing.rows });
+              const result = await importMenus({ rows: importing.rows, ...(importing.closeGaps && importing.gaps?.length ? { gaps: importing.gaps } : {}) });
               setImporting(null);
-              flash(`Đã nhập thực đơn ${result.saved} ngày.`);
+              flash(`Đã nhập ${result.saved} ngày.${result.closed ? ` Thêm ${result.closed} ngày nghỉ vì không có thực đơn.` : ''}${result.kept.length ? ` Giữ nguyên ${result.kept.map((date) => formatVnDate(date)).join(', ')} vì đã có thực đơn hoặc đã điểm danh.` : ''}`, result.kept.length ? 9000 : 3000);
             } catch (err) {
               setError(messageFor(err));
             } finally {
@@ -243,6 +245,16 @@ export default function BoardingMenuView() {
             }
           }}
         >
+          {importing.gaps?.length && !importing.errors.length ? (
+            <div className="bt-import-gaps">
+              <label className="bt-closed-toggle">
+                <input type="checkbox" checked={importing.closeGaps} onChange={(e) => setImporting({ ...importing, closeGaps: e.target.checked })} />
+                Chuyển {importing.gaps.length} ngày không có thực đơn thành nghỉ bán trú
+              </label>
+              <p>{importing.gaps.map((gap) => `${weekdayOf(gap.date)} ${formatVnDate(gap.date)}`).join(', ')}</p>
+              {importing.wholeMonth ? null : <p>File chỉ có một phần của tháng nên chưa chọn sẵn. Chỉ chọn khi các ngày trên thật sự nghỉ.</p>}
+            </div>
+          ) : null}
           {importing.rows.length ? (
             <div className="bt-table-wrap">
               <table className="bt-table bt-keep-first">
