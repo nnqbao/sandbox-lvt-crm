@@ -46,6 +46,8 @@ export default function BoardingMenuView() {
   const setMenu = useMutation(anyApi.boardingMeals.setMenu);
   const importMenus = useMutation(anyApi.boardingMeals.importMenus);
   const [importing, setImporting] = useState(null);
+  const setClosedDays = useMutation(anyApi.boardingMeals.setClosedDays);
+  const [closing, setClosing] = useState(null); // { from, to, reason, reopen }
   const copyWeek = useMutation(anyApi.boardingMeals.copyMenuWeek);
   const [editing, setEditing] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -54,7 +56,7 @@ export default function BoardingMenuView() {
 
   if (data === undefined) return <p className="bt-muted">Đang tải thực đơn…</p>;
   const today = todayVn();
-  const days = mode === 'week' ? data.days.filter((day, i) => i < 5 || day.normal || day.buddhist || day.catholic || day.dessert) : data.days;
+  const days = mode === 'week' ? data.days.filter((day, i) => i < 5 || day.normal || day.buddhist || day.catholic || day.dessert || day.closed) : data.days;
 
   const flash = (text) => {
     setToast(text);
@@ -115,6 +117,11 @@ export default function BoardingMenuView() {
               ) : null}
             </>
           )}
+          {data.canEdit ? (
+            <button type="button" className="bt-secondary" onClick={() => { setError(''); setClosing({ from: today, to: today, reason: '', reopen: false }); }}>
+              Đánh dấu ngày nghỉ
+            </button>
+          ) : null}
           {mode === 'week' && data.canEdit ? (
             <button
               type="button"
@@ -148,12 +155,14 @@ export default function BoardingMenuView() {
             <tbody>
               {days.map((day) => {
                 const weekend = ['Thứ 7', 'Chủ nhật'].includes(weekdayOf(day.date));
-                const empty = !day.normal && !day.buddhist && !day.catholic && !day.dessert;
+                const empty = !day.normal && !day.buddhist && !day.catholic && !day.dessert && !day.closed;
                 if (weekend && empty) return null;
                 return (
                   <tr key={day.date} className={day.date === today ? 'is-today' : undefined}>
                     <td><strong>{weekdayOf(day.date)}</strong><small>{formatVnDate(day.date)}</small></td>
-                    {['normal', 'buddhist', 'catholic', 'dessert'].map((key) => (
+                    {day.closed ? (
+                      <td colSpan={4} className="bt-closed-cell"><b>NGHỈ BÁN TRÚ</b> {day.closed}</td>
+                    ) : ['normal', 'buddhist', 'catholic', 'dessert'].map((key) => (
                       <td key={key} data-label={key === 'dessert' ? 'Tráng miệng' : MENU_LABELS[key]} className="bt-menu-cell">{day[key] || <span className="bt-muted">—</span>}</td>
                     ))}
                     {data.canEdit ? (
@@ -171,7 +180,7 @@ export default function BoardingMenuView() {
       <ul className="bt-menu-week">
         {days.map((day) => {
           const index = data.days.findIndex((d) => d.date === day.date);
-          const empty = !day.normal && !day.buddhist && !day.catholic && !day.dessert;
+          const empty = !day.normal && !day.buddhist && !day.catholic && !day.dessert && !day.closed;
           return (
             <li key={day.date} className={`bt-menu-day${day.date === today ? ' is-today' : ''}`}>
               <div className="bt-menu-day-head">
@@ -185,6 +194,8 @@ export default function BoardingMenuView() {
               </div>
               {empty ? (
                 <p className="bt-muted">Chưa có thực đơn.</p>
+              ) : day.closed ? (
+                <p className="bt-closed-cell"><b>NGHỈ BÁN TRÚ</b> {day.closed}</p>
               ) : (
                 <dl className="bt-menu-kinds">
                   {KINDS.map(([key, label]) => (
@@ -237,7 +248,7 @@ export default function BoardingMenuView() {
                   {importing.rows.slice(0, 40).map((row) => (
                     <tr key={row.date}>
                       <td><strong>{weekdayOf(row.date)} {formatVnDate(row.date)}</strong></td>
-                      <td data-label={MENU_LABELS.normal}>{row.normal}</td><td data-label={MENU_LABELS.buddhist}>{row.buddhist}</td><td data-label={MENU_LABELS.catholic}>{row.catholic}</td><td data-label="Tráng miệng">{row.dessert}</td>
+                      <td data-label={MENU_LABELS.normal}>{row.closed ? <span className="bt-closed-cell"><b>NGHỈ</b> {row.closed}</span> : row.normal}</td><td data-label={MENU_LABELS.buddhist}>{row.buddhist}</td><td data-label={MENU_LABELS.catholic}>{row.catholic}</td><td data-label="Tráng miệng">{row.dessert}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -259,7 +270,7 @@ export default function BoardingMenuView() {
             setBusy(true);
             setError('');
             try {
-              await setMenu({ date: editing.date, normal: editing.normal, buddhist: editing.buddhist, catholic: editing.catholic, dessert: editing.dessert });
+              await setMenu({ date: editing.date, closed: editing.closed ? editing.closed.trim() || 'Nghỉ' : '', normal: editing.normal, buddhist: editing.buddhist, catholic: editing.catholic, dessert: editing.dessert });
               setEditing(null);
               flash('Đã lưu thực đơn.');
             } catch (err) {
@@ -269,15 +280,63 @@ export default function BoardingMenuView() {
             }
           }}
         >
-          {KINDS.map(([key, label, placeholder]) => (
+          <label className="bt-closed-toggle">
+            <input type="checkbox" checked={Boolean(editing.closed)} onChange={(e) => setEditing({ ...editing, closed: e.target.checked ? 'Nghỉ' : '' })} />
+            Nghỉ bán trú, không có bữa ăn
+          </label>
+          {editing.closed ? (
+            <label className="bt-field">
+              Lý do nghỉ
+              <input maxLength={120} value={editing.closed} onChange={(e) => setEditing({ ...editing, closed: e.target.value || ' ' })} />
+            </label>
+          ) : null}
+          {editing.closed ? null : KINDS.map(([key, label, placeholder]) => (
             <label key={key} className="bt-field">
               {label}
               <textarea rows={3} maxLength={600} value={editing[key]} placeholder={placeholder} onChange={(e) => setEditing({ ...editing, [key]: e.target.value })} />
             </label>
           ))}
-          <label className="bt-field">
+          {editing.closed ? null : <label className="bt-field">
             Tráng miệng
             <input maxLength={200} value={editing.dessert} placeholder="Ví dụ: Chuối, sữa chua" onChange={(e) => setEditing({ ...editing, dessert: e.target.value })} />
+          </label>}
+        </BoardingModal>
+      ) : null}
+      {closing ? (
+        <BoardingModal
+          title="Đánh dấu ngày nghỉ bán trú"
+          subtitle="Ngày nghỉ có suất ăn bằng 0 và không cần điểm danh. Thứ 7, Chủ nhật tự tính là nghỉ."
+          busy={busy}
+          error={error}
+          onClose={() => setClosing(null)}
+          submitLabel={closing.reopen ? 'Mở lại các ngày này' : 'Lưu ngày nghỉ'}
+          onSubmit={async () => {
+            setBusy(true);
+            setError('');
+            try {
+              const result = await setClosedDays({ from: closing.from, to: closing.to, reason: closing.reopen ? '' : closing.reason.trim() });
+              setClosing(null);
+              flash(result.days ? `${closing.reopen ? 'Đã mở lại' : 'Đã đánh dấu nghỉ'} ${result.days} ngày.` : 'Không có ngày nào thay đổi.');
+            } catch (err) {
+              setError(messageFor(err));
+            } finally {
+              setBusy(false);
+            }
+          }}
+        >
+          <div className="bt-closed-range">
+            <label className="bt-field">Từ ngày<input type="date" required value={closing.from} onChange={(e) => setClosing({ ...closing, from: e.target.value, to: closing.to < e.target.value ? e.target.value : closing.to })} /></label>
+            <label className="bt-field">Đến ngày<input type="date" required min={closing.from} value={closing.to} onChange={(e) => setClosing({ ...closing, to: e.target.value })} /></label>
+          </div>
+          {closing.reopen ? null : (
+            <label className="bt-field">
+              Lý do nghỉ
+              <input required maxLength={120} value={closing.reason} placeholder="Ví dụ: Nghỉ thi học kì 1" onChange={(e) => setClosing({ ...closing, reason: e.target.value })} />
+            </label>
+          )}
+          <label className="bt-closed-toggle">
+            <input type="checkbox" checked={closing.reopen} onChange={(e) => setClosing({ ...closing, reopen: e.target.checked })} />
+            Bỏ đánh dấu nghỉ (có ăn lại)
           </label>
         </BoardingModal>
       ) : null}

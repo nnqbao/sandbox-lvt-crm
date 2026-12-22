@@ -45,6 +45,11 @@ function ddmmyyyy(ymd) {
   return `${d}/${m}/${y}`;
 }
 
+/** A nghỉ bán trú day in the file: the first dish column starts with "Nghỉ" (read back by parseMenuWorkbook). */
+function closedCell(reason) {
+  return /^nghỉ/i.test(reason.normalize('NFC')) ? reason : `Nghỉ: ${reason}`;
+}
+
 /** Thực đơn tháng (also the import template: the same columns, one row per day). */
 export function exportMenuMonth(data, { template = false } = {}) {
   const days = template
@@ -52,10 +57,10 @@ export function exportMenuMonth(data, { template = false } = {}) {
         const wd = new Date(`${d.date}T00:00:00Z`).getUTCDay();
         return wd >= 1 && wd <= 5;
       })
-    : data.days.filter((d) => d.normal || d.buddhist || d.catholic || d.dessert);
+    : data.days.filter((d) => d.closed || d.normal || d.buddhist || d.catholic || d.dessert);
   const aoa = [
     MENU_TEMPLATE_HEADER,
-    ...days.map((d) => [ddmmyyyy(d.date), d.normal, d.buddhist, d.catholic, d.dessert]),
+    ...days.map((d) => (d.closed ? [ddmmyyyy(d.date), closedCell(d.closed), '', '', ''] : [ddmmyyyy(d.date), d.normal, d.buddhist, d.catholic, d.dessert])),
   ];
   const sheet = XLSX.utils.aoa_to_sheet(aoa);
   sheet['!cols'] = [{ wch: 16 }, { wch: 40 }, { wch: 40 }, { wch: 40 }, { wch: 24 }];
@@ -67,7 +72,7 @@ export function exportMenuMonth(data, { template = false } = {}) {
       ['Mỗi dòng là một ngày. Cột Ngày ghi dd/mm/yyyy (ví dụ 05/01/2027).'],
       ['Mỗi món cách nhau bằng dấu phẩy hoặc xuống dòng trong ô.'],
       ['Ngày có trong file sẽ thay thực đơn đã nhập của ngày đó; ngày không có trong file giữ nguyên.'],
-      ['Để trống cả dòng (trừ cột Ngày) nếu ngày đó không có bán trú.'],
+      ['Ngày nghỉ bán trú: ghi “Nghỉ …” ở cột Bình thường, ví dụ “Nghỉ thi học kì 1”; suất ăn ngày đó tính là 0.'],
     ]);
     guide['!cols'] = [{ wch: 90 }];
     XLSX.utils.book_append_sheet(book, guide, 'Huong dan');
@@ -120,6 +125,11 @@ export async function parseMenuWorkbook(file) {
       return;
     }
     seen.add(date);
+    const reason = text(normal).normalize('NFC');
+    if (/^nghỉ(?=[\s:]|$)/i.test(reason)) {
+      rows.push({ date, normal: '', buddhist: '', catholic: '', dessert: '', closed: reason.replace(/^nghỉ:\s*/i, '').slice(0, 120) || 'Nghỉ' });
+      return;
+    }
     rows.push({ date, normal: text(normal), buddhist: text(buddhist), catholic: text(catholic), dessert: text(dessert) });
   });
   if (!rows.length && !errors.length) errors.push('File không có dòng thực đơn nào.');

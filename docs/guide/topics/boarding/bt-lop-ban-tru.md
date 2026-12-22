@@ -42,6 +42,9 @@ Chọn **Điểm danh cuối buổi**, bấm vào em vắng [[1]] rồi **Lưu �
 
 ![Điểm danh cuối buổi trên điện thoại: 1 em vắng, 2 Lưu điểm danh](bt-diem-danh-mobile)
 
+#### Ngày nghỉ bán trú (Quản lý)
+Tab **Thực đơn** → **Đánh dấu ngày nghỉ**: chọn từ ngày, đến ngày và lý do (nghỉ thi, nghỉ lễ…). Ngày nghỉ có suất ăn bằng 0 và không cần điểm danh. Bỏ đánh dấu cũng ở nút này. Trong file Excel thực đơn, ghi **Nghỉ …** ở cột Bình thường. Thứ 7, Chủ nhật tự tính là nghỉ nếu không có thực đơn.
+
 #### Báo cơm & bếp
 Tab **Báo cơm & bếp**: tổng suất theo từng loại thực đơn [[1]], **Xuất Excel ngày** [[2]] cho bếp, danh sách dị ứng [[3]] và bảng theo phòng: sĩ số, báo nghỉ, suất ăn, vắng cuối buổi [[4]]. Trong file Excel, cột Lớp bán trú ghi **họ tên bảo mẫu**.
 
