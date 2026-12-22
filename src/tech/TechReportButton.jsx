@@ -4,6 +4,7 @@ import { useConvexAuth } from '@convex-dev/auth/react';
 import { useMutation } from 'convex/react';
 import { anyApi } from 'convex/server';
 import BoardingModal from '../boarding/BoardingModal.jsx';
+import { compressPhoto } from '../lib/compressPhoto.js';
 import { messageFor } from '../lib/appErrorMessage';
 import { settleRegisterUpload, uploadRegisterFile } from '../register/registerFiles.js';
 import './tech.css';
@@ -59,9 +60,10 @@ export default function TechReportButton({ pageTitle }) {
     }
   };
 
-  const choosePhoto = (file) => {
-    if (!file) return;
-    if (!/\.(jpe?g|png)$/i.test(file.name) || file.size > PHOTO_MAX) {
+  const choosePhoto = async (chosen) => {
+    if (!chosen) return;
+    const file = await compressPhoto(chosen);
+    if (!/\.(jpe?g|png|webp)$/i.test(file.name) || file.size > PHOTO_MAX) {
       setError('Ảnh phải là JPG hoặc PNG, tối đa 20 MB.');
       return;
     }
@@ -128,7 +130,7 @@ export default function TechReportButton({ pageTitle }) {
                 Nội dung
                 <textarea rows={5} maxLength={MESSAGE_MAX} value={message} placeholder={active[2]} onChange={(event) => setMessage(event.target.value)} />
               </label>
-              <input ref={fileRef} type="file" accept="image/jpeg,image/png" hidden onChange={(event) => { choosePhoto(event.target.files?.[0]); event.target.value = ''; }} />
+              <input ref={fileRef} type="file" accept="image/jpeg,image/png" hidden onChange={(event) => { void choosePhoto(event.target.files?.[0]); event.target.value = ''; }} />
               {photo ? (
                 <div className="tech-photo">
                   <img src={preview} alt="Ảnh sẽ gửi kèm" />

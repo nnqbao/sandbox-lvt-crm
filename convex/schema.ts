@@ -1040,6 +1040,23 @@ export default defineSchema({
     .index("by_file_evaluator", ["fileId", "evaluatorUserId"])
     .index("by_evaluator", ["evaluatorUserId", "active"])
     .index("by_status", ["status", "active"]),
+  /**
+   * Where the bytes of a `cvx_` work file are (owner 2026-12-22, convex/fileArchive.ts). No row = in Convex under
+   * its own id, never opened since. hot = in Convex (`storageId` after a restore), archived = only the encrypted
+   * copies on My Cloud and Google Drive, deleted = record gone, copies still to be removed.
+   */
+  fileArchive: defineTable({
+    key: v.string(),
+    status: v.string(),
+    lastOpenedAt: v.number(),
+    storageId: v.optional(v.id("_storage")),
+    sha256: v.optional(v.string()),
+    size: v.optional(v.number()),
+    driveCopyId: v.optional(v.string()),
+    archivedAt: v.optional(v.number()),
+  })
+    .index("by_key", ["key"])
+    .index("by_status", ["status"]),
   /** Trusted cleanup queue for file objects (Convex `cvx_` keys or legacy Drive ids) superseded by an atomic metadata update. */
   driveCleanupJobs: defineTable({
     driveFileId: v.string(),

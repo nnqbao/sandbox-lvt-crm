@@ -40,7 +40,7 @@ const PURPOSE = "tech-report";
 const DAY_MS = 24 * 60 * 60 * 1000;
 const LIST_MAX = 200;
 const BELL_DAYS = 30;
-const PHOTO = /\.(jpe?g|png)$/i;
+const PHOTO = /\.(jpe?g|png|webp)$/i;
 
 async function senderOrThrow(ctx: any) {
   const user = await currentUserOrThrow(ctx);
